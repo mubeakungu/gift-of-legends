@@ -129,6 +129,8 @@ def get_board_by_invite(referral_code: str, db: Session = Depends(get_db)):
     return {
         "inviter": {"full_name": inviter.full_name},
         "board": serialize_board(db, board),
+        # NEW: the Legend's M-Pesa number, shown on the deposit page
+        "legend_phone": board.legend.phone,
     }
 
 
@@ -175,6 +177,8 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
         "user": _user_payload(user),
         "invited_by": {"full_name": inviter.full_name} if inviter else None,
         "funding_board": serialize_board(db, funding) if funding else None,
+        # NEW: the Legend's M-Pesa number for the board this user funds
+        "funding_legend_phone": funding.legend.phone if funding else None,
         "deposit": deposit,
         "my_board": serialize_board(db, my_board) if my_board else None,
         "invitees": invitee_rows,
