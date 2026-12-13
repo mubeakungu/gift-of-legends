@@ -7,6 +7,29 @@
   <title>Dashboard · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/api.js"></script>
+  <style>
+    .gift-levels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .gift-card {
+      background: linear-gradient(180deg, #ffffff 0%, #e9edf2 100%);
+      border-radius: 14px;
+      padding: 14px 10px;
+      text-align: center;
+      border-top: 6px solid var(--accent, #8a8a8a);
+    }
+    .gift-card.tier-1 { --accent: #a0522d; }
+    .gift-card.tier-2 { --accent: #9aa3ad; }
+    .gift-card.tier-3 { --accent: #c9a227; }
+    .gift-card.tier-4 { --accent: #6a4c93; }
+    .gift-card h4 { margin: 0; font-size: 1.15rem; color: #0b2e4a; }
+    .gift-card .value { margin: 6px 0 4px; font-weight: 700; color: #0b2e4a; }
+    .gift-card .level-tag { font-size: 0.85rem; color: #555; }
+    .gift-card.mine { box-shadow: 0 0 0 2px #0b2e4a; }
+  </style>
 </head>
 <body>
 <div id="root"><p class="container muted">Loading…</p></div>
@@ -14,12 +37,27 @@
   const root = document.getElementById("root");
   const { esc, money, fmtDate } = GOL;
 
-  const GOL_LEVEL_NAMES = { 1: "Bronze Legend", 2: "Silver Legend", 3: "Gold Legend", 4: "Crown Legend" };
+  // Filled from /api/levels (config.py) once the session loads.
+  const LEVEL_NAMES = {};
   const BOARD_STATUS = {
     OPEN: "Open",
     AWAITING_UPGRADE_CHOICE: "Awaiting upgrade choice",
     COMPLETED: "Completed",
   };
+
+  function giftLevelsSection(levels, currentLevel) {
+    const cards = levels.map((l) => `
+      <div class="gift-card tier-${l.level} ${l.level === currentLevel ? "mine" : ""}">
+        <h4>${esc(l.name)}</h4>
+        <div class="value">${money(l.gift_amount_kes)}</div>
+        <div class="level-tag">Level ${l.level} · per deposit</div>
+      </div>`).join("");
+    return `
+      <section class="card">
+        <h2>Gift levels</h2>
+        <div class="gift-levels-grid">${cards}</div>
+      </section>`;
+  }
 
   function fundingSection(d) {
     if (!d.invited_by) {
@@ -52,11 +90,11 @@
     let decision = "";
     if (b.status === "AWAITING_UPGRADE_CHOICE") {
       const next = b.level + 1;
-      const canUpgrade = Boolean(GOL_LEVEL_NAMES[next]);
+      const canUpgrade = Boolean(LEVEL_NAMES[next]);
       decision = `
         <div class="alert alert-info">Your board is full. Choose what happens next.</div>
         <div class="actions">
-          ${canUpgrade ? `<button class="btn btn-primary" data-decide="true">Upgrade to ${GOL_LEVEL_NAMES[next]}</button>` : ""}
+          ${canUpgrade ? `<button class="btn btn-primary" data-decide="true">Upgrade to ${esc(LEVEL_NAMES[next])}</button>` : ""}
           <button class="btn btn-danger" data-decide="false">Decline upgrade</button>
         </div>`;
     }
@@ -145,7 +183,7 @@
     el.innerHTML = `<h2>All levels</h2>` + levels.map((level) => {
       const list = byLevel[level];
       return `
-        <h3>${esc(GOL_LEVEL_NAMES[level] || `Level ${level}`)} · ${money(list[0].gift_amount_kes)} per deposit</h3>
+        <h3>${esc(LEVEL_NAMES[level] || `Level ${level}`)} · ${money(list[0].gift_amount_kes)} per deposit</h3>
         ${list.map(boardCard).join("")}`;
     }).join("");
   }
@@ -176,7 +214,7 @@
       </section>`;
   }
 
-  function render(d) {
+  function render(d, levels) {
     const u = d.user;
     const inviteLink = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
     root.innerHTML = `
@@ -202,6 +240,7 @@
             <p>${d.invited_by ? esc(d.invited_by.full_name) : "Nobody yet. Register through an invite link to be attached to an inviter."}</p>
           </section>
         </div>
+        ${giftLevelsSection(levels, u.current_level)}
         <section class="card">
           <h2>Your deposit</h2>
           ${fundingSection(d)}
@@ -254,7 +293,10 @@
   (async () => {
     try {
       const data = await GOL.loadSession();
-      if (data) render(data);
+      if (!data) return;
+      const { levels } = await GOL.api("/levels");
+      levels.forEach((l) => (LEVEL_NAMES[l.level] = l.name));
+      render(data, levels);
     } catch (error) {
       root.innerHTML = `<p class="container alert alert-error">${esc(error.message)}</p>`;
     }
