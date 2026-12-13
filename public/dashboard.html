@@ -14,6 +14,13 @@
   const root = document.getElementById("root");
   const { esc, money, fmtDate } = GOL;
 
+  const GOL_LEVEL_NAMES = { 1: "Bronze Legend", 2: "Silver Legend", 3: "Gold Legend", 4: "Crown Legend" };
+  const BOARD_STATUS = {
+    OPEN: "Open",
+    AWAITING_UPGRADE_CHOICE: "Awaiting upgrade choice",
+    COMPLETED: "Completed",
+  };
+
   function fundingSection(d) {
     if (!d.invited_by) {
       return `<p class="muted">You are not attached to an inviter yet. Ask someone for their invite link to start depositing.</p>`;
@@ -60,6 +67,51 @@
         <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
         ${decision}
       </section>`;
+  }
+
+  // Every board, grouped by level, with its deposits. Filled in after the page loads.
+  function boardCard(b) {
+    const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
+    const slots = b.slots.length
+      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
+      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
+    return `
+      <div class="card">
+        <h3>Legend #${b.legend_number} · led by ${esc(b.legend_name)}</h3>
+        <p class="muted">${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required} deposits</p>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
+      </div>`;
+  }
+
+  function renderLevels(boards) {
+    const el = document.getElementById("levels");
+    if (!boards.length) {
+      el.innerHTML = `<h2>All levels</h2><p class="muted">No boards yet.</p>`;
+      return;
+    }
+    const byLevel = {};
+    boards.forEach((b) => {
+      if (!byLevel[b.level]) byLevel[b.level] = [];
+      byLevel[b.level].push(b);
+    });
+    const levels = Object.keys(byLevel).map(Number).sort((a, b) => a - b);
+    el.innerHTML = `<h2>All levels</h2>` + levels.map((level) => {
+      const list = byLevel[level];
+      return `
+        <h3>${esc(GOL_LEVEL_NAMES[level] || `Level ${level}`)} · ${money(list[0].gift_amount_kes)} per deposit</h3>
+        ${list.map(boardCard).join("")}`;
+    }).join("");
+  }
+
+  async function loadLevels() {
+    const el = document.getElementById("levels");
+    try {
+      const data = await GOL.api("/boards/overview");
+      renderLevels(data.boards);
+    } catch (error) {
+      el.innerHTML = `<h2>All levels</h2><p class="alert alert-error">${esc(error.message)}</p>`;
+    }
   }
 
   function inviteesSection(d) {
@@ -109,6 +161,7 @@
           ${fundingSection(d)}
         </section>
         ${myBoardSection(d)}
+        <section class="card" id="levels"><h2>All levels</h2><p class="muted">Loading…</p></section>
         ${inviteesSection(d)}
       </main>`;
 
@@ -128,6 +181,8 @@
     root.querySelectorAll("[data-decide]").forEach((button) => {
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
     });
+
+    loadLevels();
   }
 
   function showNotice(text, kind = "error") {
@@ -147,8 +202,6 @@
       showNotice(error.message);
     }
   }
-
-  const GOL_LEVEL_NAMES = { 1: "Bronze Legend", 2: "Silver Legend", 3: "Gold Legend", 4: "Crown Legend" };
 
   (async () => {
     try {
