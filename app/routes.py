@@ -133,6 +133,17 @@ def get_board_by_invite(referral_code: str, db: Session = Depends(get_db)):
         "legend_phone": board.legend.phone,
     }
 
+@router.get("/boards/overview")
+def boards_overview(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """All boards across every level, with their deposits, for the dashboard."""
+    boards = db.scalars(
+        select(Board).order_by(Board.level.asc(), Board.legend_number.asc())
+    ).all()
+    return {"boards": [serialize_board(db, b) for b in boards]}
+
 
 @router.get("/me")
 def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
