@@ -69,7 +69,53 @@
       </section>`;
   }
 
-  // Every board, grouped by level, with its deposits. Filled in after the page loads.
+  // Deposits waiting for this user (as Legend) to confirm. Filled in after the page loads.
+  function renderPending(deposits) {
+    const el = document.getElementById("pending");
+    if (!deposits.length) {
+      el.innerHTML = `<h2>Deposits to confirm</h2><p class="muted">No deposits are waiting for confirmation.</p>`;
+      return;
+    }
+    const rows = deposits.map((g) => `
+      <tr>
+        <td>Legend #${g.legend_number}</td>
+        <td>${esc(g.sender_name)}<br><span class="muted">${esc(g.sender_phone)}</span></td>
+        <td>${money(g.amount_kes)}</td>
+        <td>${fmtDate(g.created_at)}</td>
+        <td><button class="btn btn-primary" data-confirm="${esc(g.id)}">Confirm</button></td>
+      </tr>`).join("");
+    el.innerHTML = `
+      <h2>Deposits to confirm</h2>
+      <p class="muted">Check each payment arrived on M-Pesa before confirming.</p>
+      <table><thead><tr><th>Board</th><th>Depositor</th><th>Amount</th><th>Recorded</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+
+    el.querySelectorAll("[data-confirm]").forEach((button) => {
+      button.onclick = () => confirmDeposit(button.dataset.confirm, button);
+    });
+  }
+
+  async function loadPending() {
+    const el = document.getElementById("pending");
+    try {
+      const deposits = await GOL.api("/legend/pending-deposits");
+      renderPending(deposits);
+    } catch (error) {
+      el.innerHTML = `<h2>Deposits to confirm</h2><p class="alert alert-error">${esc(error.message)}</p>`;
+    }
+  }
+
+  async function confirmDeposit(giftId, button) {
+    if (!confirm("Confirm you have received this deposit?")) return;
+    button.disabled = true;
+    try {
+      await GOL.api(`/legend/pending-deposits/${giftId}/confirm`, { method: "POST" });
+      location.reload();
+    } catch (error) {
+      button.disabled = false;
+      showNotice(error.message);
+    }
+  }
+
   function boardCard(b) {
     const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
     const slots = b.slots.length
@@ -161,6 +207,7 @@
           ${fundingSection(d)}
         </section>
         ${myBoardSection(d)}
+        <section class="card" id="pending"><h2>Deposits to confirm</h2><p class="muted">Loading…</p></section>
         <section class="card" id="levels"><h2>All levels</h2><p class="muted">Loading…</p></section>
         ${inviteesSection(d)}
       </main>`;
@@ -182,6 +229,7 @@
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
     });
 
+    loadPending();
     loadLevels();
   }
 
