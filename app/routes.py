@@ -146,6 +146,12 @@ def boards_overview(
     return {"boards": [serialize_board(db, b) for b in boards]}
 
 
+@router.get("/levels")
+def list_levels():
+    """Gift levels from config.py, shown on the dashboard."""
+    return {"levels": [LEVELS[k] for k in sorted(LEVELS)]}
+
+
 @router.get("/me")
 def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
     user = db.get(User, user_id)
