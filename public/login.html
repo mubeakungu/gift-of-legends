@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/api.js"></script>
+</head>
+<body>
+<div class="auth-page">
+  <main class="card auth-card">
+    <h1>Welcome back</h1>
+    <p class="muted">Log in with your phone number and password.</p>
+    <div id="msg" class="alert alert-error" hidden></div>
+    <form id="login-form" novalidate>
+      <label>Phone number
+        <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX" required>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+    </form>
+    <p class="muted center">New here? <a href="/register">Create an account</a></p>
+  </main>
+</div>
+<script>
+  if (GOL.getToken()) location.replace("/dashboard");
+
+  const form = document.getElementById("login-form");
+  const msg = document.getElementById("msg");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    GOL.showMessage(msg, "");
+    const data = new FormData(form);
+    try {
+      const result = await GOL.api("/auth/login", {
+        method: "POST",
+        auth: false,
+        body: { phone: data.get("phone"), password: data.get("password") },
+      });
+      GOL.setToken(result.token);
+      location.replace("/dashboard");
+    } catch (error) {
+      GOL.showMessage(msg, error.message);
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

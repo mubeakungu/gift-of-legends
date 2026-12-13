@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/api.js"></script>
+</head>
+<body>
+<div class="auth-page">
+  <main class="card auth-card">
+    <h1>Create your account</h1>
+    <p class="muted">Join through an invite link so your deposits are attributed to the person who invited you.</p>
+    <div id="invite-box" class="alert alert-info" hidden></div>
+    <div id="msg" class="alert alert-error" hidden></div>
+    <form id="register-form" novalidate>
+      <label>Full name
+        <input name="full_name" autocomplete="name" minlength="2" maxlength="120" required>
+      </label>
+      <label>Phone number
+        <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX" required>
+      </label>
+      <label>Password (at least 6 characters)
+        <input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+      </label>
+      <label>Confirm password
+        <input name="confirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+    </form>
+    <p class="muted center">Already registered? <a href="/login">Log in</a></p>
+  </main>
+</div>
+<script>
+  if (GOL.getToken()) location.replace("/dashboard");
+
+  const params = new URLSearchParams(location.search);
+  const ref = (params.get("ref") || "").trim().toUpperCase();
+  const inviteBox = document.getElementById("invite-box");
+  const msg = document.getElementById("msg");
+  const form = document.getElementById("register-form");
+  const submitButton = form.querySelector("button");
+
+  if (ref) {
+    inviteBox.hidden = false;
+    inviteBox.textContent = "Checking your invite link…";
+    GOL.api(`/referrals/${encodeURIComponent(ref)}`, { auth: false })
+      .then((data) => {
+        inviteBox.innerHTML = `You were invited by <strong>${GOL.esc(data.inviter_name)}</strong>. Your deposits will go to their invitation board.`;
+      })
+      .catch(() => {
+        inviteBox.className = "alert alert-error";
+        inviteBox.textContent = "This invite link is no longer valid. Ask your inviter for a new one.";
+        submitButton.disabled = true;
+      });
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    GOL.showMessage(msg, "");
+    const data = new FormData(form);
+
+    if (data.get("password") !== data.get("confirm")) {
+      GOL.showMessage(msg, "Passwords do not match.");
+      return;
+    }
+
+    submitButton.disabled = true;
+    try {
+      const result = await GOL.api("/auth/register", {
+        method: "POST",
+        auth: false,
+        body: {
+          full_name: data.get("full_name"),
+          phone: data.get("phone"),
+          password: data.get("password"),
+          referral_code: ref || null,
+        },
+      });
+      GOL.setToken(result.token);
+      // Invited users go straight to their deposit; everyone else lands on the dashboard.
+      location.replace(ref ? "/deposit" : "/dashboard");
+    } catch (error) {
+      GOL.showMessage(msg, error.message);
+      submitButton.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

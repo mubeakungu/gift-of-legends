@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deposit · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/api.js"></script>
+</head>
+<body>
+<div id="root"><p class="container muted">Loading…</p></div>
+<script>
+  const root = document.getElementById("root");
+  const { esc, money, fmtDate } = GOL;
+
+  function page(inner) {
+    root.innerHTML = `
+      <header class="topbar">
+        <a href="/dashboard">← Dashboard</a>
+        <strong>Gift of Legends</strong>
+      </header>
+      <main class="container" style="max-width:560px">${inner}</main>`;
+  }
+
+  function renderDeposit(d) {
+    const b = d.funding_board;
+    const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
+    const slots = b.slots.length
+      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
+      : `<tr><td colspan="3" class="muted">No deposits yet. Be the first.</td></tr>`;
+    const open = b.status === "OPEN";
+    const alreadyPaid = d.deposit?.status === "CONFIRMED";
+
+    page(`
+      <section class="card center">
+        <p class="muted" style="margin:0">You are depositing to</p>
+        <p class="legend-number">Legend #${b.legend_number}</p>
+        <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+        <p class="amount">${money(b.gift_amount_kes)}</p>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
+      </section>
+
+      <section class="card">
+        <div id="msg" class="alert" hidden></div>
+        ${!open ? `<p class="alert alert-info">This board is not accepting deposits right now.</p>` : ""}
+        ${alreadyPaid ? `<p class="alert alert-ok">Your deposit to this board is confirmed (slot ${d.deposit.slot_number}).</p>` : ""}
+        <p class="muted">Tap below to record your deposit of <strong>${money(b.gift_amount_kes)}</strong>. Your Legend will confirm it once the payment is received, and your slot will update on the dashboard.</p>
+        <button class="btn btn-primary btn-block" id="pay" ${!open || alreadyPaid || d.deposit?.status === "PENDING" ? "disabled" : ""}>
+          Record my deposit
+        </button>
+      </section>
+
+      <section class="card">
+        <h2>Board slots</h2>
+        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
+      </section>`);
+
+    const msg = document.getElementById("msg");
+    if (d.deposit?.status === "PENDING") {
+      GOL.showMessage(msg, "Your deposit is recorded and waiting for confirmation.", "info");
+    }
+    document.getElementById("pay").onclick = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      GOL.showMessage(msg, "");
+      try {
+        const result = await GOL.api(`/boards/${b.id}/gift`, { method: "POST" });
+        GOL.showMessage(msg, `${result.message} You can check the dashboard for your slot.`, "ok");
+      } catch (error) {
+        GOL.showMessage(msg, error.message);
+        button.disabled = false;
+      }
+    };
+  }
+
+  (async () => {
+    try {
+      const data = await GOL.loadSession();
+      if (!data) return;
+      if (!data.invited_by) {
+        page(`<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`);
+        return;
+      }
+      if (!data.funding_board) {
+        page(`<section class="card"><h2>No open board</h2><p class="muted">The board linked to your inviter is not accepting deposits right now.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`);
+        return;
+      }
+      renderDeposit(data);
+    } catch (error) {
+      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+    }
+  })();
+</script>
+</body>
+</html>
