@@ -129,9 +129,10 @@ def get_board_by_invite(referral_code: str, db: Session = Depends(get_db)):
     return {
         "inviter": {"full_name": inviter.full_name},
         "board": serialize_board(db, board),
-        # NEW: the Legend's M-Pesa number, shown on the deposit page
+        # The Legend's M-Pesa number, shown on the deposit page
         "legend_phone": board.legend.phone,
     }
+
 
 @router.get("/boards/overview")
 def boards_overview(
@@ -188,7 +189,7 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
         "user": _user_payload(user),
         "invited_by": {"full_name": inviter.full_name} if inviter else None,
         "funding_board": serialize_board(db, funding) if funding else None,
-        # NEW: the Legend's M-Pesa number for the board this user funds
+        # The Legend's M-Pesa number for the board this user funds
         "funding_legend_phone": funding.legend.phone if funding else None,
         "deposit": deposit,
         "my_board": serialize_board(db, my_board) if my_board else None,
@@ -202,7 +203,7 @@ def record_deposit(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Record a deposit as PENDING. An admin confirms it once the money has arrived."""
+    """Record a deposit as PENDING. The board's Legend confirms it once the money has arrived."""
     sender = db.get(User, user_id)
     if not sender or sender.status != "ACTIVE":
         raise HTTPException(status_code=403, detail="Active account required")
@@ -263,6 +264,49 @@ def gift_status(
         "slot_number": gift.slot_number,
         "amount_kes": gift.amount_kes,
     }
+
+
+@router.get("/legend/pending-deposits")
+def legend_pending_deposits(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Deposits waiting for confirmation on boards this user leads."""
+    gifts = db.scalars(
+        select(Gift)
+        .join(Board, Gift.board_id == Board.id)
+        .where(Board.legend_id == user_id, Gift.status == "PENDING")
+        .order_by(Gift.created_at.asc())
+    ).all()
+    return [
+        {
+            "id": g.id,
+            "sender_name": g.sender.full_name,
+            "sender_phone": g.sender.phone,
+            "legend_number": g.board.legend_number,
+            "amount_kes": g.amount_kes,
+            "created_at": g.created_at,
+        }
+        for g in gifts
+    ]
+
+
+@router.post("/legend/pending-deposits/{gift_id}/confirm")
+def legend_confirm_deposit(
+    gift_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Only the Legend who leads the board can confirm a deposit to it."""
+    gift = db.get(Gift, gift_id)
+    if not gift:
+        raise HTTPException(status_code=404, detail="Deposit not found")
+    if gift.board.legend_id != user_id:
+        raise HTTPException(status_code=403, detail="Only this board's Legend can confirm deposits")
+    try:
+        return confirm_gift(db, gift_id=gift_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _require_admin(x_admin_key: str | None) -> None:
