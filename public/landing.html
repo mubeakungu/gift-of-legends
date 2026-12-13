@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .hero {
+      text-align: center;
+      padding: 56px 16px 40px;
+      background: linear-gradient(180deg, #0b2e4a 0%, #15507a 100%);
+      color: #ffffff;
+    }
+    .hero h1 { margin: 0 0 12px; font-size: 2.2rem; }
+    .hero p { margin: 0 auto 24px; max-width: 560px; font-size: 1.1rem; opacity: 0.92; }
+    .hero .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .hero .btn { min-width: 140px; }
+    .btn-light {
+      background: #ffffff;
+      color: #0b2e4a;
+      border: 1px solid #ffffff;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .step {
+      text-align: center;
+      padding: 16px;
+    }
+    .step .num {
+      display: inline-block;
+      width: 36px;
+      height: 36px;
+      line-height: 36px;
+      border-radius: 50%;
+      background: #0b2e4a;
+      color: #ffffff;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .levels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .level-card {
+      background: linear-gradient(180deg, #ffffff 0%, #e9edf2 100%);
+      border-radius: 12px;
+      padding: 14px 10px;
+      text-align: center;
+      border-top: 6px solid var(--accent, #8a8a8a);
+    }
+    .level-card.tier-1 { --accent: #a0522d; }
+    .level-card.tier-2 { --accent: #9aa3ad; }
+    .level-card.tier-3 { --accent: #c9a227; }
+    .level-card.tier-4 { --accent: #6a4c93; }
+    .level-card h4 { margin: 0; color: #0b2e4a; }
+    .level-card .value { margin-top: 6px; font-weight: 700; color: #0b2e4a; }
+    .notice-box {
+      border-left: 4px solid #0b2e4a;
+      background: #f4f6f8;
+      padding: 14px 16px;
+      border-radius: 6px;
+      color: #333;
+      font-size: 0.95rem;
+    }
+    .landing-footer {
+      text-align: center;
+      padding: 24px 16px;
+      color: #555;
+      font-size: 0.9rem;
+    }
+    .landing-footer a { color: #0b2e4a; }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <span><a href="/login">Log in</a></span>
+</header>
+
+<section class="hero">
+  <h1>Gift of Legends</h1>
+  <p>Join a gift circle through an invite link, send your deposit to the Legend shown, and track your slot on your dashboard.</p>
+  <div class="actions">
+    <a class="btn btn-light" href="/login">Log in</a>
+  </div>
+</section>
+
+<main class="container" style="max-width:900px">
+
+  <section class="card">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <p><strong>Get an invite link</strong><br><span class="muted">Accounts are created through an invite link shared by a member who is already in.</span></p>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <p><strong>Make your deposit</strong><br><span class="muted">Send the amount for your level to the Legend's M-Pesa number, then record it on your dashboard.</span></p>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <p><strong>Get confirmed</strong><br><span class="muted">The Legend confirms each payment once it arrives. Your slot then appears on the board.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Gift levels</h2>
+    <p class="muted">Each level has its own deposit amount, set by the platform.</p>
+    <div id="levels" class="levels-grid">
+      <p class="muted">Loading levels…</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Before you join</h2>
+    <div class="notice-box">
+      <p style="margin:0 0 8px">Deposits are only made to the Legend shown on your deposit page, using the number shown there. Check the number before you pay.</p>
+      <p style="margin:0">Gift of Legends does not guarantee any return. Only join if you understand how the platform works and are comfortable with it.</p>
+    </div>
+  </section>
+
+  <section class="card center">
+    <h2>Already invited?</h2>
+    <p class="muted">Log in with the phone number and password you registered with.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/login">Log in</a>
+    </div>
+    <p class="muted" style="margin-top:16px">Don't have an account? You need an invite link from a member who is already in.</p>
+  </section>
+
+</main>
+
+<footer class="landing-footer">
+  Questions? Email <a href="mailto:support@example.com">support@example.com</a>
+  <br>
+  <a href="/login">Log in</a>
+</footer>
+
+<script>
+  const LEVEL_TIER_CLASS = (level) => `tier-${Math.min(level, 4)}`;
+
+  function esc(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  async function loadLevels() {
+    const el = document.getElementById("levels");
+    try {
+      const res = await fetch("/api/levels");
+      if (!res.ok) throw new Error("Could not load levels");
+      const { levels } = await res.json();
+      el.innerHTML = levels.map((l) => `
+        <div class="level-card ${LEVEL_TIER_CLASS(l.level)}">
+          <h4>${esc(l.name)}</h4>
+          <div class="value">KSh ${Number(l.gift_amount_kes).toLocaleString("en-KE")}</div>
+          <div class="muted" style="font-size:0.85rem">per deposit</div>
+        </div>`).join("");
+    } catch (error) {
+      el.innerHTML = `<p class="muted">Levels are unavailable right now. Please try again later.</p>`;
+    }
+  }
+
+  loadLevels();
+</script>
+</body>
+</html>
