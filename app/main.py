@@ -31,7 +31,7 @@ app.mount("/css", StaticFiles(directory=PUBLIC_DIR / "css"), name="css")
 app.mount("/js", StaticFiles(directory=PUBLIC_DIR / "js"), name="js")
 
 PAGES = {
-    "/": "index.html",
+    "/": "landing.html",
     "/login": "login.html",
     "/register": "register.html",
     "/dashboard": "dashboard.html",
