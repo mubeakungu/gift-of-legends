@@ -38,6 +38,9 @@ PAGES = {
     "/deposit": "deposit.html",
     "/academy": "academy.html",
     "/boards": "boards.html",
+    "/invite": "invite.html",
+    "/invitees": "invitees.html",
+    "/confirm": "confirm.html",
 }
 
 
