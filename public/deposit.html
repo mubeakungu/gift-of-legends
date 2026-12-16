@@ -14,10 +14,11 @@
 <header class="topbar">
   <strong>Gift of Legends</strong>
   <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
     <a href="/invite">Invite page</a>
-    <a href="/dashboard#invited-by">Invited by</a>
-    <a href="/dashboard#gift-levels">Gift levels</a>
-    <a href="/dashboard#your-deposit" class="active">Your deposit</a>
+    <a href="/invited-by">Invited by</a>
+    <a href="/gift-levels">Gift levels</a>
+    <a href="/deposit" class="active">Your deposit</a>
     <a href="/boards">Boards</a>
     <a href="/confirm">Deposits to confirm</a>
     <a href="/invitees">People you invited</a>
@@ -117,11 +118,11 @@
       const data = await GOL.loadSession();
       if (!data) return;
       if (!data.invited_by) {
-        root.innerHTML = `<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`;
+        root.innerHTML = `<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p></section>`;
         return;
       }
       if (!data.funding_board) {
-        root.innerHTML = `<section class="card"><h2>No open board</h2><p class="muted">The board linked to your inviter is not accepting deposits right now.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`;
+        root.innerHTML = `<section class="card"><h2>No open board</h2><p class="muted">The board linked to your inviter is not accepting deposits right now.</p></section>`;
         return;
       }
       renderDeposit(data);
