@@ -33,6 +33,16 @@ def find_active_board(db: Session, legend_id: str) -> Board | None:
     )
 
 
+def _latest_board_led(db: Session, legend_id: str) -> Board | None:
+    """The most recent board this member has led, whatever its status."""
+    return db.scalar(
+        select(Board)
+        .where(Board.legend_id == legend_id)
+        .order_by(Board.legend_number.desc())
+        .limit(1)
+    )
+
+
 def _leads_open_board_at_level(db: Session, user_id: str, level: int) -> bool:
     """True if this member already leads an active board at this level."""
     return db.scalar(
@@ -85,15 +95,24 @@ def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
     """Return the open board a person funds when invited by `inviter_id`.
 
     The search walks up the invite chain to the nearest Legend. If that Legend's board is full,
-    the deposit goes to the board of the next Legend, the first depositor on the full board.
+    or the Legend declined and was removed, the deposit goes to the board of the next Legend,
+    the first depositor on the board.
     """
     seen: set[str] = set()
     current_id = inviter_id
     while current_id and current_id not in seen:
         seen.add(current_id)
+
+        # A Legend with an active board funds it, or the successor if that board is full
         board = find_active_board(db, current_id)
         if board:
             return _current_open_board(db, board)
+
+        # A Legend whose board is completed (declined, removed, or upgraded) hands over to the successor
+        last = _latest_board_led(db, current_id)
+        if last:
+            return _current_open_board(db, last)
+
         user = db.get(User, current_id)
         if not user:
             return None
