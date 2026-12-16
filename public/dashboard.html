@@ -72,6 +72,16 @@
     body.dash .amount { color: var(--green-dark); }
     body.dash .progress { height: 12px; }
 
+    /* Invite card, locked state */
+    .invite-locked {
+      background: #fff7e0;
+      border-left: 4px solid var(--gold);
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: #5a4300;
+      font-size: 0.95rem;
+    }
+
     /* Gift levels */
     .gift-levels-grid {
       display: grid;
@@ -216,6 +226,32 @@
       .map((word) => word[0] || "")
       .join("")
       .toUpperCase();
+  }
+
+  // The invite card. The link only appears once the member leads a board.
+  function inviteSection(d) {
+    const u = d.user;
+    if (!u.invite_unlocked || !u.referral_code) {
+      return `
+        <section class="card">
+          <h2>Your invite link</h2>
+          <div class="invite-locked">
+            Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
+          </div>
+          <p class="muted" style="margin-top:12px">Invited so far: <strong>${d.invitees.length}</strong></p>
+        </section>`;
+    }
+    const inviteLink = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
+    return `
+      <section class="card">
+        <h2>Your invite link</h2>
+        <p class="muted">Anyone who signs up through this link is recorded under you.</p>
+        <div class="copy-row">
+          <input readonly id="invite-link" value="${esc(inviteLink)}">
+          <button class="btn btn-primary" id="copy-link">Copy</button>
+        </div>
+        <p class="muted">Invited so far: <strong>${d.invitees.length}</strong></p>
+      </section>`;
   }
 
   function giftLevelsSection(levels, currentLevel) {
@@ -425,7 +461,6 @@
 
   function render(d, levels) {
     const u = d.user;
-    const inviteLink = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
     root.innerHTML = `
       <header class="topbar">
         <strong>Gift of Legends</strong>
@@ -439,15 +474,7 @@
         ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
         <div id="notice" class="alert" hidden></div>
         <div class="grid">
-          <section class="card">
-            <h2>Your invite link</h2>
-            <p class="muted">Anyone who signs up through this link is recorded under you.</p>
-            <div class="copy-row">
-              <input readonly id="invite-link" value="${esc(inviteLink)}">
-              <button class="btn btn-primary" id="copy-link">Copy</button>
-            </div>
-            <p class="muted">Invited so far: <strong>${d.invitees.length}</strong></p>
-          </section>
+          ${inviteSection(d)}
           <section class="card">
             <h2>Invited by</h2>
             <p>${d.invited_by ? esc(d.invited_by.full_name) : "Nobody yet. Register through an invite link to be attached to an inviter."}</p>
@@ -469,16 +496,19 @@
 
     document.getElementById("logout").onclick = GOL.logout;
 
-    document.getElementById("copy-link").onclick = async () => {
-      const input = document.getElementById("invite-link");
-      try {
-        await navigator.clipboard.writeText(input.value);
-      } catch {
-        input.select();
-        document.execCommand("copy");
-      }
-      showNotice("Invite link copied.", "ok");
-    };
+    const copyButton = document.getElementById("copy-link");
+    if (copyButton) {
+      copyButton.onclick = async () => {
+        const input = document.getElementById("invite-link");
+        try {
+          await navigator.clipboard.writeText(input.value);
+        } catch {
+          input.select();
+          document.execCommand("copy");
+        }
+        showNotice("Invite link copied.", "ok");
+      };
+    }
 
     root.querySelectorAll("[data-decide]").forEach((button) => {
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
