@@ -21,6 +21,7 @@ from app.schemas import DecisionRequest, LoginRequest, RegisterRequest
 
 router = APIRouter(prefix="/api")
 
+
 def _user_payload(user: User) -> dict:
     return {
         "id": user.id,
@@ -36,10 +37,19 @@ def _auth_response(user: User) -> dict:
     return {"token": create_access_token(user.id), "user": _user_payload(user)}
 
 
+def _leads_a_board(db: Session, user_id: str) -> bool:
+    """True once a member has led a board. Their invite link unlocks at that point."""
+    return db.scalar(select(Board.id).where(Board.legend_id == user_id).limit(1)) is not None
+
+
 def _active_user_by_code(db: Session, code: str) -> User | None:
-    return db.scalar(
+    """An invite code only works if its owner is an active member who leads (or has led) a board."""
+    user = db.scalar(
         select(User).where(User.referral_code == code.strip().upper(), User.status == "ACTIVE")
     )
+    if user and _leads_a_board(db, user.id):
+        return user
+    return None
 
 
 def _new_referral_code(db: Session) -> str:
@@ -111,7 +121,7 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
     if user.status == "REMOVED":
         raise HTTPException(
             status_code=403,
-            detail="Account removed from Gift of Legends after declining level upgrade",
+            detail="This account is no longer active on Gift of Legends. Contact support if you think this is a mistake.",
         )
     return _auth_response(user)
 
@@ -201,7 +211,11 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
         )
 
     return {
-        "user": _user_payload(user),
+        "user": {
+            **_user_payload(user),
+            # The invite link only works once this member has led a board
+            "invite_unlocked": _leads_a_board(db, user.id),
+        },
         "invited_by": {"full_name": inviter.full_name} if inviter else None,
         "funding_board": serialize_board(db, funding) if funding else None,
         # The Legend's M-Pesa number for the board this user funds
