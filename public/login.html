@@ -147,6 +147,17 @@
   const form = document.getElementById("login-form");
   const msg = document.getElementById("msg");
 
+  // Turns technical failures into a message a member can act on.
+  function friendlyError(error) {
+    if (error instanceof TypeError) {
+      return "Could not reach Gift of Legends. Check your internet connection and try again.";
+    }
+    if (error.status >= 500) {
+      return "Gift of Legends is having trouble right now. Please try again in a few minutes.";
+    }
+    return error.message;
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
@@ -162,7 +173,7 @@
       GOL.setToken(result.token);
       location.replace("/dashboard");
     } catch (error) {
-      GOL.showMessage(msg, error.message);
+      GOL.showMessage(msg, friendlyError(error));
       button.disabled = false;
     }
   });
