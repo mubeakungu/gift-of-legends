@@ -6,54 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Boards · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
   <script src="/js/api.js"></script>
   <style>
-    body {
-      background:
-        radial-gradient(1100px 420px at 10% -10%, rgba(224, 165, 38, 0.12), transparent 60%),
-        radial-gradient(900px 420px at 110% 0%, rgba(15, 123, 79, 0.12), transparent 55%),
-        var(--bg);
-    }
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      background: linear-gradient(90deg, var(--green-dark), var(--green));
-      color: #fff;
-      border-bottom: none;
-      box-shadow: 0 4px 18px rgba(10, 92, 58, 0.25);
-    }
-    .topbar strong { font-size: 1.05rem; letter-spacing: 0.02em; }
-    .topbar a { color: #fff; font-weight: 600; text-decoration: none; opacity: 0.92; }
-    .topbar a:hover { opacity: 1; text-decoration: underline; }
-
-    main.container { padding-top: 24px; max-width: 960px; }
-    .card {
-      border-radius: 18px;
-      border-color: transparent;
-      box-shadow: 0 6px 20px rgba(20, 40, 30, 0.06);
-      margin-bottom: 18px;
-    }
-    .card h2 {
-      position: relative;
-      padding-left: 12px;
-      color: var(--green-dark);
-      font-size: 1.15rem;
-    }
-    .card h2::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 4px;
-      bottom: 4px;
-      width: 4px;
-      border-radius: 4px;
-      background: linear-gradient(var(--gold), var(--green));
-    }
-    .back { display: inline-block; margin-bottom: 14px; color: var(--green); font-weight: 600; text-decoration: none; }
-    .back:hover { text-decoration: underline; }
-
-    /* Level tabs */
     .tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
     .tab {
       padding: 10px 16px;
@@ -71,75 +26,6 @@
       border-color: transparent;
     }
     .tab.locked { opacity: 0.5; pointer-events: none; }
-
-    /* Board view */
-    .board-box {
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
-      margin-top: 12px;
-      background: #fff;
-    }
-    .board-head { margin-bottom: 4px; }
-    .ring {
-      position: relative;
-      width: 100%;
-      max-width: 340px;
-      aspect-ratio: 1;
-      margin: 12px auto;
-    }
-    .ring::before {
-      content: "";
-      position: absolute;
-      inset: 8%;
-      border-radius: 50%;
-      border: 1px dashed var(--border);
-    }
-    .ring-center {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      width: 88px;
-      height: 88px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, var(--green-dark), var(--green));
-      border: 3px solid var(--gold);
-      box-shadow: 0 0 0 6px rgba(224, 165, 38, 0.15);
-      color: #fff;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.72rem;
-      line-height: 1.2;
-      text-align: center;
-    }
-    .ring-center .legend-initials { font-size: 1.25rem; font-weight: 800; }
-    .ring-slot {
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      margin-left: -22px;
-      margin-top: -22px;
-      border-radius: 50%;
-      border: 2px solid var(--border);
-      background: #fff;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.8rem;
-      font-weight: 700;
-      box-shadow: 0 2px 6px rgba(20, 40, 30, 0.06);
-    }
-    .ring-slot.filled {
-      background: linear-gradient(135deg, var(--green), var(--gold));
-      border-color: transparent;
-      color: #fff;
-      box-shadow: 0 4px 12px rgba(15, 123, 79, 0.3);
-    }
-    .board-summary { font-size: 0.85rem; text-align: center; }
     .locked-box {
       background: #fff7e0;
       border-left: 4px solid var(--gold);
@@ -149,14 +35,25 @@
     }
   </style>
 </head>
-<body>
+<body class="dash">
+
 <header class="topbar">
   <strong>Gift of Legends</strong>
-  <span><a href="/dashboard">Dashboard</a></span>
+  <nav class="menu">
+    <a href="/invite">Invite page</a>
+    <a href="/dashboard#invited-by">Invited by</a>
+    <a href="/dashboard#gift-levels">Gift levels</a>
+    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/boards" class="active">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
 </header>
 
-<main class="container">
-  <a class="back" href="/dashboard">← Back to dashboard</a>
+<main class="container" style="max-width:960px">
+  <a class="back-link" href="/dashboard">← Back to dashboard</a>
   <div id="tabs" class="tabs"></div>
   <section class="card">
     <div id="content"><p class="muted">Loading…</p></div>
@@ -227,12 +124,11 @@
   }
 
   function renderTabs() {
-    const tabs = LEVELS.map((l) => {
+    document.getElementById("tabs").innerHTML = LEVELS.map((l) => {
       const locked = l.level > ME.user.current_level;
       const active = l.level === currentLevel ? "active" : "";
       return `<a class="tab ${active} ${locked ? "locked" : ""}" href="/boards?level=${l.level}">${esc(l.name)}</a>`;
     }).join("");
-    document.getElementById("tabs").innerHTML = tabs;
   }
 
   function renderContent() {
