@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>People you invited · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="dash">
+<div id="root"><p class="container muted">Loading…</p></div>
+<script>
+  const root = document.getElementById("root");
+  const { esc, fmtDate } = GOL;
+
+  function page(inner) {
+    root.innerHTML = `
+      <header class="topbar">
+        <strong>Gift of Legends</strong>
+        <span><a href="/dashboard">Dashboard</a><a href="/academy">Academy</a></span>
+      </header>
+      <main class="container" style="max-width:820px">
+        <a class="back-link" href="/dashboard">← Back to dashboard</a>
+        ${inner}
+      </main>`;
+  }
+
+  (async () => {
+    try {
+      const d = await GOL.loadSession();
+      if (!d) return;
+      const invitees = d.invitees;
+      const paid = invitees.filter((i) => i.has_deposited).length;
+
+      const rows = invitees.length
+        ? invitees.map((i) => `
+            <tr>
+              <td>${esc(i.full_name)}</td>
+              <td>${fmtDate(i.joined_at)}</td>
+              <td>${i.has_deposited ? `<span class="badge badge-ok">Deposited</span>` : `<span class="badge">Not yet</span>`}</td>
+            </tr>`).join("")
+        : `<tr><td colspan="3" class="muted">Nobody has joined through your link yet.</td></tr>`;
+
+      page(`
+        <section class="card">
+          <h2>People you invited</h2>
+          <p class="muted">${invitees.length} joined · ${paid} deposited</p>
+          <table>
+            <thead><tr><th>Name</th><th>Joined</th><th>Deposit</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </section>`);
+    } catch (error) {
+      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+    }
+  })();
+</script>
+</body>
+</html>
