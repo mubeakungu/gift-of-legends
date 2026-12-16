@@ -40,10 +40,11 @@
 <header class="topbar">
   <strong>Gift of Legends</strong>
   <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
     <a href="/invite">Invite page</a>
-    <a href="/dashboard#invited-by">Invited by</a>
-    <a href="/dashboard#gift-levels">Gift levels</a>
-    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/invited-by">Invited by</a>
+    <a href="/gift-levels">Gift levels</a>
+    <a href="/deposit">Your deposit</a>
     <a href="/boards" class="active">Boards</a>
     <a href="/confirm">Deposits to confirm</a>
     <a href="/invitees">People you invited</a>
@@ -54,6 +55,7 @@
 
 <main class="container" style="max-width:960px">
   <a class="back-link" href="/dashboard">← Back to dashboard</a>
+  <div id="mine"></div>
   <div id="tabs" class="tabs"></div>
   <section class="card">
     <div id="content"><p class="muted">Loading…</p></div>
@@ -61,7 +63,7 @@
 </main>
 
 <script>
-  const { esc, money } = GOL;
+  const { esc, money, fmtDate } = GOL;
   const params = new URLSearchParams(location.search);
   const BOARD_STATUS = {
     OPEN: "Open",
@@ -106,6 +108,35 @@
         </div>
         ${items}
       </div>`;
+  }
+
+  function myBoardBlock() {
+    const b = ME.my_board;
+    if (!b) return "";
+
+    const slots = b.slots.length
+      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
+      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
+
+    let decision = "";
+    if (b.status === "AWAITING_UPGRADE_CHOICE") {
+      const next = LEVELS.find((l) => l.level === b.level + 1);
+      decision = `
+        <div class="alert alert-info">Your board is full. Choose what happens next.</div>
+        <div class="actions">
+          ${next ? `<button class="btn btn-primary" data-decide="true">Upgrade to ${esc(next.name)}</button>` : ""}
+          <button class="btn btn-danger" data-decide="false">Decline upgrade</button>
+        </div>`;
+    }
+
+    return `
+      <section class="card">
+        <h2>Your board · Legend #${b.legend_number}</h2>
+        <p class="muted">${esc(b.level_name)} · Level ${b.level} · ${money(b.gift_amount_kes)} per deposit · ${b.confirmed_count} of ${b.required} filled</p>
+        ${boardRing(b)}
+        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
+        ${decision}
+      </section>`;
   }
 
   function boardCard(b) {
@@ -163,17 +194,27 @@
       ${boards.map(boardCard).join("")}`;
   }
 
+  async function decide(boardId, upgrade) {
+    const question = upgrade
+      ? "Upgrade your Legend level? Your next board opens at the higher deposit amount."
+      : "Decline the upgrade? Your account will be removed from Gift of Legends.";
+    if (!confirm(question)) return;
+    try {
+      await GOL.api(`/boards/${boardId}/decision`, { method: "POST", body: { upgrade } });
+      location.reload();
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
   async function init() {
     try {
       const data = await GOL.loadSession();
       if (!data) return;
       ME = data;
 
-      const levelRes = await GOL.api("/levels");
-      LEVELS = levelRes.levels;
-
-      const overview = await GOL.api("/boards/overview");
-      BOARDS = overview.boards;
+      LEVELS = (await GOL.api("/levels")).levels;
+      BOARDS = (await GOL.api("/boards/overview")).boards;
 
       const boardId = params.get("board");
       const board = boardId ? BOARDS.find((b) => b.id === boardId) : null;
@@ -181,9 +222,14 @@
         currentLevel = board.level;
         boardFilter = board.id;
       } else {
-        const requested = Number(params.get("level"));
-        currentLevel = requested || ME.user.current_level;
+        currentLevel = Number(params.get("level")) || ME.user.current_level;
       }
+
+      const mine = document.getElementById("mine");
+      mine.innerHTML = myBoardBlock();
+      mine.querySelectorAll("[data-decide]").forEach((button) => {
+        button.onclick = () => decide(ME.my_board.id, button.dataset.decide === "true");
+      });
 
       renderTabs();
       renderContent();
