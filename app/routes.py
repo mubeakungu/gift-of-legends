@@ -21,7 +21,7 @@ from app.schemas import DecisionRequest, LoginRequest, RegisterRequest
 
 router = APIRouter(prefix="/api")
 
-# How long a generated invite link works. A Legend can generate a new one at any time.
+# How long a generated invite link works. Any member can generate a new one at any time.
 INVITE_LINK_MINUTES = 15
 
 
@@ -38,11 +38,6 @@ def _user_payload(user: User) -> dict:
 
 def _auth_response(user: User) -> dict:
     return {"token": create_access_token(user.id), "user": _user_payload(user)}
-
-
-def _leads_a_board(db: Session, user_id: str) -> bool:
-    """True while a member leads a board. Only Legends can have an invite link."""
-    return db.scalar(select(Board.id).where(Board.legend_id == user_id).limit(1)) is not None
 
 
 def _now() -> datetime:
@@ -74,11 +69,11 @@ def _issue_invite(db: Session, user: User) -> None:
 
 
 def _active_user_by_code(db: Session, code: str) -> User | None:
-    """An invite code only works if its owner is an active Legend and the link has not expired."""
+    """An invite code works if its owner is an active member and the link has not expired."""
     user = db.scalar(
         select(User).where(User.referral_code == code.strip().upper(), User.status == "ACTIVE")
     )
-    if user and _leads_a_board(db, user.id) and _invite_is_valid(user):
+    if user and _invite_is_valid(user):
         return user
     return None
 
@@ -181,12 +176,10 @@ def generate_invite_link(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Generate a new invite link. Only Legends can do this. The previous link stops working."""
+    """Generate a new invite link. Any active member can do this. The previous link stops working."""
     user = db.get(User, user_id)
     if not user or user.status != "ACTIVE":
         raise HTTPException(status_code=403, detail="Active account required")
-    if not _leads_a_board(db, user.id):
-        raise HTTPException(status_code=403, detail="Your invite link unlocks when you become a Legend")
 
     _issue_invite(db, user)
     db.commit()
@@ -221,14 +214,15 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
     if not user:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    unlocked = _leads_a_board(db, user.id)
-    valid = unlocked and _invite_is_valid(user)
+    # Every active member can generate an invite link
+    can_invite = user.status == "ACTIVE"
+    valid = can_invite and _invite_is_valid(user)
 
     user_data = _user_payload(user)
     # The code is only sent while the link is valid
     if not valid:
         user_data["referral_code"] = None
-    user_data["invite_unlocked"] = unlocked
+    user_data["invite_unlocked"] = can_invite
     user_data["invite_valid"] = valid
     user_data["invite_expires_at"] = user.invite_expires_at.isoformat() if valid else None
 
