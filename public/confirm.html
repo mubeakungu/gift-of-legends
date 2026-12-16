@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deposits to confirm · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="dash">
+<div id="root"><p class="container muted">Loading…</p></div>
+<script>
+  const root = document.getElementById("root");
+  const { esc, money, fmtDate } = GOL;
+
+  function page(inner, errorText = "") {
+    root.innerHTML = `
+      <header class="topbar">
+        <strong>Gift of Legends</strong>
+        <span><a href="/dashboard">Dashboard</a><a href="/academy">Academy</a></span>
+      </header>
+      <main class="container" style="max-width:900px">
+        <a class="back-link" href="/dashboard">← Back to dashboard</a>
+        ${errorText ? `<div class="alert alert-error">${esc(errorText)}</div>` : ""}
+        ${inner}
+      </main>`;
+  }
+
+  function renderDeposits(deposits, errorText) {
+    if (!deposits.length) {
+      page(`
+        <section class="card">
+          <h2>Deposits to confirm</h2>
+          <p class="muted">No deposits are waiting for confirmation.</p>
+        </section>`, errorText);
+      return;
+    }
+    const rows = deposits.map((g) => `
+      <tr>
+        <td>Legend #${g.legend_number}</td>
+        <td>${esc(g.sender_name)}<br><span class="muted">${esc(g.sender_phone)}</span></td>
+        <td>${money(g.amount_kes)}</td>
+        <td>${fmtDate(g.created_at)}</td>
+        <td><button class="btn btn-primary btn-sm" data-confirm="${esc(g.id)}">Confirm</button></td>
+      </tr>`).join("");
+
+    page(`
+      <section class="card">
+        <h2>Deposits to confirm</h2>
+        <p class="muted">Check each payment has arrived on M-Pesa before you confirm it.</p>
+        <table>
+          <thead><tr><th>Board</th><th>Depositor</th><th>Amount</th><th>Recorded</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </section>`, errorText);
+
+    root.querySelectorAll("[data-confirm]").forEach((button) => {
+      button.onclick = () => confirmDeposit(button.dataset.confirm, button);
+    });
+  }
+
+  async function loadDeposits(errorText = "") {
+    try {
+      const deposits = await GOL.api("/legend/pending-deposits");
+      renderDeposits(deposits, errorText);
+    } catch (error) {
+      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+    }
+  }
+
+  async function confirmDeposit(giftId, button) {
+    if (!confirm("Confirm you have received this deposit?")) return;
+    button.disabled = true;
+    try {
+      await GOL.api(`/legend/pending-deposits/${giftId}/confirm`, { method: "POST" });
+      await loadDeposits();
+    } catch (error) {
+      await loadDeposits(error.message);
+    }
+  }
+
+  (async () => {
+    const session = await GOL.loadSession();
+    if (session) loadDeposits();
+  })();
+</script>
+</body>
+</html>
