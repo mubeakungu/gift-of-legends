@@ -37,6 +37,7 @@ PAGES = {
     "/dashboard": "dashboard.html",
     "/deposit": "deposit.html",
     "/academy": "academy.html",
+    "/boards": "boards.html",
 }
 
 
