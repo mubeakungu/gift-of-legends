@@ -6,22 +6,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Deposit · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
   <script src="/js/api.js"></script>
 </head>
-<body>
-<div id="root"><p class="container muted">Loading…</p></div>
+<body class="dash">
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/invite">Invite page</a>
+    <a href="/dashboard#invited-by">Invited by</a>
+    <a href="/dashboard#gift-levels">Gift levels</a>
+    <a href="/dashboard#your-deposit" class="active">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container" style="max-width:560px">
+  <p class="muted">Loading…</p>
+</main>
+
 <script>
   const root = document.getElementById("root");
   const { esc, money, fmtDate } = GOL;
-
-  function page(inner) {
-    root.innerHTML = `
-      <header class="topbar">
-        <a href="/dashboard">← Dashboard</a>
-        <strong>Gift of Legends</strong>
-      </header>
-      <main class="container" style="max-width:560px">${inner}</main>`;
-  }
 
   function renderDeposit(d) {
     const b = d.funding_board;
@@ -43,7 +54,7 @@
         </section>`
       : "";
 
-    page(`
+    root.innerHTML = `
       <section class="card center">
         <p class="muted" style="margin:0">You are depositing to</p>
         <p class="legend-number">Legend #${b.legend_number}</p>
@@ -68,7 +79,7 @@
       <section class="card">
         <h2>Board slots</h2>
         <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
-      </section>`);
+      </section>`;
 
     if (phone) {
       const copyBtn = document.getElementById("copy-phone");
@@ -106,16 +117,16 @@
       const data = await GOL.loadSession();
       if (!data) return;
       if (!data.invited_by) {
-        page(`<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`);
+        root.innerHTML = `<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`;
         return;
       }
       if (!data.funding_board) {
-        page(`<section class="card"><h2>No open board</h2><p class="muted">The board linked to your inviter is not accepting deposits right now.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`);
+        root.innerHTML = `<section class="card"><h2>No open board</h2><p class="muted">The board linked to your inviter is not accepting deposits right now.</p><a class="btn btn-primary" href="/dashboard">Back to dashboard</a></section>`;
         return;
       }
       renderDeposit(data);
     } catch (error) {
-      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+      root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
     }
   })();
 </script>
