@@ -35,33 +35,50 @@
   const root = document.getElementById("root");
   const { esc } = GOL;
 
+  function expiryTime(iso) {
+    return new Date(iso).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" });
+  }
+
   function inviteCard(d) {
     const u = d.user;
     const count = `<p class="muted">Invited so far: <strong>${d.invitees.length}</strong></p>`;
 
-    if (!u.invite_unlocked || !u.referral_code) {
+    if (u.invite_valid && u.referral_code) {
+      const link = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
+      const message = `Join Gift of Legends through my invite link: ${link}`;
       return `
         <section class="card">
           <h2>Your invite link</h2>
-          <div class="invite-locked">
-            Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
+          <p class="muted">Anyone who signs up through this link is recorded under you. This link works until ${esc(expiryTime(u.invite_expires_at))}.</p>
+          <div class="copy-row">
+            <input readonly id="invite-link" value="${esc(link)}">
+            <button class="btn btn-primary" id="copy-link">Copy</button>
+          </div>
+          <div class="actions">
+            <a class="btn btn-ghost" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+            <button class="btn btn-ghost" id="regen">Generate new link</button>
           </div>
           ${count}
         </section>`;
     }
 
-    const link = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
-    const message = `Join Gift of Legends through my invite link: ${link}`;
+    if (u.invite_unlocked) {
+      return `
+        <section class="card">
+          <h2>Your invite link</h2>
+          <p class="muted">You are a Legend. Generate your invite link to start sharing it. Each link works for a limited time, and you can generate a new one whenever you need.</p>
+          <div class="actions">
+            <button class="btn btn-primary" id="regen">Generate invite link</button>
+          </div>
+          ${count}
+        </section>`;
+    }
+
     return `
       <section class="card">
         <h2>Your invite link</h2>
-        <p class="muted">Anyone who signs up through this link is recorded under you.</p>
-        <div class="copy-row">
-          <input readonly id="invite-link" value="${esc(link)}">
-          <button class="btn btn-primary" id="copy-link">Copy</button>
-        </div>
-        <div class="actions">
-          <a class="btn btn-ghost" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+        <div class="invite-locked">
+          Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
         </div>
         ${count}
       </section>`;
@@ -90,6 +107,20 @@
           document.execCommand("copy");
         }
         showNotice("Invite link copied.", "ok");
+      };
+    }
+
+    const regen = document.getElementById("regen");
+    if (regen) {
+      regen.onclick = async () => {
+        regen.disabled = true;
+        try {
+          await GOL.api("/me/invite-link", { method: "POST" });
+          location.reload();
+        } catch (error) {
+          regen.disabled = false;
+          showNotice(error.message);
+        }
       };
     }
   }
