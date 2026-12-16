@@ -14,10 +14,11 @@
 <header class="topbar">
   <strong>Gift of Legends</strong>
   <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
     <a href="/invite">Invite page</a>
-    <a href="/dashboard#invited-by">Invited by</a>
-    <a href="/dashboard#gift-levels">Gift levels</a>
-    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/invited-by">Invited by</a>
+    <a href="/gift-levels">Gift levels</a>
+    <a href="/deposit">Your deposit</a>
     <a href="/boards">Boards</a>
     <a href="/confirm">Deposits to confirm</a>
     <a href="/invitees" class="active">People you invited</a>
@@ -27,7 +28,6 @@
 </header>
 
 <main id="root" class="container" style="max-width:820px">
-  <a class="back-link" href="/dashboard">← Back to dashboard</a>
   <p class="muted">Loading…</p>
 </main>
 
@@ -52,7 +52,6 @@
         : `<tr><td colspan="3" class="muted">Nobody has joined through your link yet.</td></tr>`;
 
       root.innerHTML = `
-        <a class="back-link" href="/dashboard">← Back to dashboard</a>
         <section class="card">
           <h2>People you invited</h2>
           <p class="muted">${invitees.length} joined · ${paid} deposited</p>
