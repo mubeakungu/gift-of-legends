@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invite link · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="dash">
+<div id="root"><p class="container muted">Loading…</p></div>
+<script>
+  const root = document.getElementById("root");
+  const { esc } = GOL;
+
+  function page(inner) {
+    root.innerHTML = `
+      <header class="topbar">
+        <strong>Gift of Legends</strong>
+        <span><a href="/dashboard">Dashboard</a><a href="/academy">Academy</a></span>
+      </header>
+      <main class="container" style="max-width:720px">
+        <a class="back-link" href="/dashboard">← Back to dashboard</a>
+        <div id="notice" class="alert" hidden></div>
+        ${inner}
+      </main>`;
+  }
+
+  (async () => {
+    try {
+      const d = await GOL.loadSession();
+      if (!d) return;
+      const u = d.user;
+
+      if (!u.invite_unlocked || !u.referral_code) {
+        page(`
+          <section class="card">
+            <h2>Your invite link</h2>
+            <div class="invite-locked">
+              Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
+            </div>
+          </section>`);
+        return;
+      }
+
+      const link = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
+      const message = `Join Gift of Legends through my invite link: ${link}`;
+
+      page(`
+        <section class="card">
+          <h2>Your invite link</h2>
+          <p class="muted">Anyone who signs up through this link is recorded under you.</p>
+          <div class="copy-row">
+            <input readonly id="invite-link" value="${esc(link)}">
+            <button class="btn btn-primary" id="copy-link">Copy</button>
+          </div>
+          <div class="actions">
+            <a class="btn btn-ghost" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+          </div>
+          <p class="muted" style="margin-top:14px">Invited so far: <strong>${d.invitees.length}</strong></p>
+        </section>`);
+
+      document.getElementById("copy-link").onclick = async () => {
+        const input = document.getElementById("invite-link");
+        try {
+          await navigator.clipboard.writeText(input.value);
+        } catch {
+          input.select();
+          document.execCommand("copy");
+        }
+        GOL.showMessage(document.getElementById("notice"), "Invite link copied.", "ok");
+      };
+    } catch (error) {
+      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+    }
+  })();
+</script>
+</body>
+</html>
