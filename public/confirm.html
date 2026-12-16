@@ -14,10 +14,11 @@
 <header class="topbar">
   <strong>Gift of Legends</strong>
   <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
     <a href="/invite">Invite page</a>
-    <a href="/dashboard#invited-by">Invited by</a>
-    <a href="/dashboard#gift-levels">Gift levels</a>
-    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/invited-by">Invited by</a>
+    <a href="/gift-levels">Gift levels</a>
+    <a href="/deposit">Your deposit</a>
     <a href="/boards">Boards</a>
     <a href="/confirm" class="active">Deposits to confirm</a>
     <a href="/invitees">People you invited</a>
@@ -27,7 +28,6 @@
 </header>
 
 <main id="root" class="container" style="max-width:900px">
-  <a class="back-link" href="/dashboard">← Back to dashboard</a>
   <p class="muted">Loading…</p>
 </main>
 
@@ -37,7 +37,6 @@
 
   function showBody(inner, errorText = "") {
     root.innerHTML = `
-      <a class="back-link" href="/dashboard">← Back to dashboard</a>
       ${errorText ? `<div class="alert alert-error">${esc(errorText)}</div>` : ""}
       ${inner}`;
   }
