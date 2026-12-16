@@ -30,6 +30,8 @@ class User(Base):
     referred_by_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("users.id"), nullable=True, index=True
     )
+    # When the current invite link stops working. Set when a Legend generates a link.
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(
         Enum("ACTIVE", "REMOVED", name="user_status"), default="ACTIVE", nullable=False
     )
