@@ -41,6 +41,8 @@ PAGES = {
     "/invite": "invite.html",
     "/invitees": "invitees.html",
     "/confirm": "confirm.html",
+    "/invited-by": "invited-by.html",
+    "/gift-levels": "gift-levels.html",
 }
 
 
