@@ -46,11 +46,46 @@ def _leads_open_board_at_level(db: Session, user_id: str, level: int) -> bool:
     ) is not None
 
 
-def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
-    """Return the board a person funds when invited by `inviter_id`.
+def _current_open_board(db: Session, board: Board) -> Board | None:
+    """Return the board deposits should go to, starting from `board`.
 
-    If the inviter is a Legend with an active board, that board is used. Otherwise the
-    search walks up the invite chain until it finds an ancestor Legend with an active board.
+    An open board is returned as it is. A full or completed board hands over to the board of
+    its slot 1 depositor, at the same level. That board may fill too, so the search repeats.
+    """
+    seen: set[str] = set()
+    current: Board | None = board
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        if current.status == "OPEN":
+            return current
+
+        first_id = db.scalar(
+            select(Gift.sender_id).where(
+                Gift.board_id == current.id,
+                Gift.status == "CONFIRMED",
+                Gift.slot_number == 1,
+            )
+        )
+        if not first_id:
+            return None
+
+        current = db.scalar(
+            select(Board)
+            .where(
+                Board.legend_id == first_id,
+                Board.level == current.level,
+                Board.status.in_(ACTIVE_BOARD_STATUSES),
+            )
+            .order_by(Board.legend_number.asc())
+        )
+    return None
+
+
+def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
+    """Return the open board a person funds when invited by `inviter_id`.
+
+    The search walks up the invite chain to the nearest Legend. If that Legend's board is full,
+    the deposit goes to the board of the next Legend, the first depositor on the full board.
     """
     seen: set[str] = set()
     current_id = inviter_id
@@ -58,7 +93,7 @@ def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
         seen.add(current_id)
         board = find_active_board(db, current_id)
         if board:
-            return board
+            return _current_open_board(db, board)
         user = db.get(User, current_id)
         if not user:
             return None
@@ -94,11 +129,25 @@ def serialize_board(db: Session, board: Board) -> dict:
     }
 
 
+def _open_successor_board(db: Session, board: Board) -> str | None:
+    """When a board fills, the slot 1 depositor becomes Legend of a new board at the same level."""
+    first_id = db.scalar(
+        select(Gift.sender_id).where(
+            Gift.board_id == board.id,
+            Gift.status == "CONFIRMED",
+            Gift.slot_number == 1,
+        )
+    )
+    if not first_id or _leads_open_board_at_level(db, first_id, board.level):
+        return None
+    return add_board(db, level=board.level, legend_id=first_id).id
+
+
 def confirm_gift(db: Session, *, gift_id: str) -> dict:
     """Confirm a pending deposit and assign the next free slot.
 
-    Slot 1: the depositor becomes Legend of a new board at the same level, and gets their invite link.
-    Slot 10: the board is full and waits for the Legend's upgrade or decline decision.
+    Slot 10: the board is full. The slot 1 depositor becomes Legend of a new board,
+    and the current Legend chooses to upgrade or decline.
     """
     gift = db.get(Gift, gift_id)
     if not gift:
@@ -132,13 +181,10 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     gift.confirmed_at = datetime.now(timezone.utc)
 
     board_full = next_slot == REQUIRED_GIFTS_PER_BOARD
+    successor_board_id = None
     if board_full:
         board.status = "AWAITING_UPGRADE_CHOICE"
-
-    successor_board_id = None
-    if next_slot == 1 and not _leads_open_board_at_level(db, gift.sender_id, board.level):
-        # The first gifter becomes Legend now, with their own board and invite link
-        successor_board_id = add_board(db, level=board.level, legend_id=gift.sender_id).id
+        successor_board_id = _open_successor_board(db, board)
 
     db.commit()
     return {
