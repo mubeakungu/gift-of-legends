@@ -6,199 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
   <script src="/js/api.js"></script>
-  <style>
-    body.dash {
-      background:
-        radial-gradient(1100px 420px at 10% -10%, rgba(224, 165, 38, 0.12), transparent 60%),
-        radial-gradient(900px 420px at 110% 0%, rgba(15, 123, 79, 0.12), transparent 55%),
-        var(--bg);
-    }
-    body.dash .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      background: linear-gradient(90deg, var(--green-dark), var(--green));
-      color: #fff;
-      border-bottom: none;
-      box-shadow: 0 4px 18px rgba(10, 92, 58, 0.25);
-    }
-    body.dash .topbar strong { font-size: 1.05rem; letter-spacing: 0.02em; }
-    body.dash .topbar a { color: #fff; font-weight: 600; text-decoration: none; margin-right: 14px; opacity: 0.92; }
-    body.dash .topbar a:hover { opacity: 1; text-decoration: underline; }
-    body.dash .topbar .muted { color: rgba(255, 255, 255, 0.85); }
-    body.dash .topbar .btn-ghost { color: #fff; border-color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.08); }
-    body.dash main.container { padding-top: 24px; }
-
-    body.dash .card {
-      border-radius: 18px;
-      border-color: transparent;
-      box-shadow: 0 6px 20px rgba(20, 40, 30, 0.06);
-      transition: box-shadow 0.15s ease;
-    }
-    body.dash section.card:hover { box-shadow: 0 10px 28px rgba(20, 40, 30, 0.10); }
-    body.dash h2 { position: relative; padding-left: 12px; color: var(--green-dark); }
-    body.dash h2::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 4px;
-      bottom: 4px;
-      width: 4px;
-      border-radius: 4px;
-      background: linear-gradient(var(--gold), var(--green));
-    }
-    body.dash .btn { border-radius: 12px; }
-    body.dash .btn-primary {
-      background: linear-gradient(135deg, var(--green), #13996a);
-      box-shadow: 0 4px 12px rgba(15, 123, 79, 0.25);
-    }
-    body.dash .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--green-dark), var(--green)); }
-    body.dash .btn-danger { box-shadow: 0 4px 12px rgba(180, 35, 24, 0.2); }
-    body.dash table th {
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-    }
-    body.dash tbody tr:hover td { background: #f7faf8; }
-    body.dash .badge { border-radius: 999px; }
-    body.dash .legend-number {
-      background: linear-gradient(90deg, var(--green-dark), var(--green));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    body.dash .amount { color: var(--green-dark); }
-    body.dash .progress { height: 12px; }
-
-    /* Invite card, locked state */
-    .invite-locked {
-      background: #fff7e0;
-      border-left: 4px solid var(--gold);
-      border-radius: 12px;
-      padding: 14px 16px;
-      color: #5a4300;
-      font-size: 0.95rem;
-    }
-
-    /* Gift levels */
-    .gift-levels-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 16px;
-      margin-top: 12px;
-    }
-    .gift-card {
-      position: relative;
-      background: linear-gradient(180deg, #ffffff 0%, #f1f5f2 100%);
-      border-radius: 18px;
-      padding: 18px 12px 16px;
-      text-align: center;
-      border: 1px solid var(--border);
-      box-shadow: 0 8px 22px rgba(20, 40, 30, 0.07);
-      overflow: hidden;
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    .gift-card:hover { transform: translateY(-3px); }
-    .gift-card::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 0;
-      height: 6px;
-      background: var(--accent, #8a8a8a);
-    }
-    .gift-card.tier-1 { --accent: #a0522d; }
-    .gift-card.tier-2 { --accent: #9aa3ad; }
-    .gift-card.tier-3 { --accent: #c9a227; }
-    .gift-card.tier-4 { --accent: #6a4c93; }
-    .gift-card h4 { margin: 4px 0 0; font-size: 1.12rem; color: var(--green-dark); }
-    .gift-card .value { margin: 6px 0 4px; font-weight: 800; font-size: 1.15rem; color: var(--text); }
-    .gift-card .level-tag { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
-    .gift-card.mine { box-shadow: 0 0 0 2px var(--green), 0 8px 22px rgba(20, 40, 30, 0.07); }
-    .gift-card.selected { box-shadow: 0 0 0 3px var(--gold), 0 8px 22px rgba(20, 40, 30, 0.07); }
-    .gift-card.locked { opacity: 0.6; filter: grayscale(0.35); }
-    .gift-card.locked:hover { transform: none; }
-    .btn-sm { padding: 7px 14px; font-size: 0.9rem; }
-
-    /* Board view */
-    .board-box {
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
-      margin-top: 12px;
-      background: #fff;
-    }
-    .board-head { margin-bottom: 4px; }
-
-    /* Ten slots in a ring around the Legend */
-    .ring {
-      position: relative;
-      width: 100%;
-      max-width: 340px;
-      aspect-ratio: 1;
-      margin: 12px auto;
-    }
-    .ring::before {
-      content: "";
-      position: absolute;
-      inset: 8%;
-      border-radius: 50%;
-      border: 1px dashed var(--border);
-    }
-    .ring-center {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      width: 88px;
-      height: 88px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, var(--green-dark), var(--green));
-      border: 3px solid var(--gold);
-      box-shadow: 0 0 0 6px rgba(224, 165, 38, 0.15);
-      color: #fff;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.72rem;
-      line-height: 1.2;
-      text-align: center;
-    }
-    .ring-center .legend-initials { font-size: 1.25rem; font-weight: 800; }
-    .ring-slot {
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      margin-left: -22px;
-      margin-top: -22px;
-      border-radius: 50%;
-      border: 2px solid var(--border);
-      background: #fff;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.8rem;
-      font-weight: 700;
-      box-shadow: 0 2px 6px rgba(20, 40, 30, 0.06);
-    }
-    .ring-slot.filled {
-      background: linear-gradient(135deg, var(--green), var(--gold));
-      border-color: transparent;
-      color: #fff;
-      box-shadow: 0 4px 12px rgba(15, 123, 79, 0.3);
-    }
-    .board-summary { font-size: 0.85rem; text-align: center; }
-
-    @media (max-width: 560px) {
-      body.dash .topbar { flex-wrap: wrap; }
-      body.dash .topbar a { margin-right: 10px; }
-    }
-  </style>
 </head>
 <body class="dash">
 <div id="root"><p class="container muted">Loading…</p></div>
@@ -208,49 +17,26 @@
 
   // Filled from /api/levels (config.py) once the session loads.
   const LEVEL_NAMES = {};
-  const BOARD_STATUS = {
-    OPEN: "Open",
-    AWAITING_UPGRADE_CHOICE: "Awaiting upgrade choice",
-    COMPLETED: "Completed",
-  };
 
-  // Every board from /api/boards/overview, and the level the user picked to view.
-  let ALL_BOARDS = [];
-  let selectedLevel = null;
-
-  function initials(name) {
-    return String(name || "")
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((word) => word[0] || "")
-      .join("")
-      .toUpperCase();
-  }
-
-  // The invite card. The link only appears once the member leads a board.
   function inviteSection(d) {
     const u = d.user;
-    if (!u.invite_unlocked || !u.referral_code) {
-      return `
-        <section class="card">
-          <h2>Your invite link</h2>
-          <div class="invite-locked">
-            Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
-          </div>
-          <p class="muted" style="margin-top:12px">Invited so far: <strong>${d.invitees.length}</strong></p>
-        </section>`;
-    }
-    const inviteLink = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
+    const status = u.invite_unlocked && u.referral_code
+      ? "Share your link with the people you want to bring in."
+      : "Your invite link unlocks when you become a Legend.";
     return `
       <section class="card">
         <h2>Your invite link</h2>
-        <p class="muted">Anyone who signs up through this link is recorded under you.</p>
-        <div class="copy-row">
-          <input readonly id="invite-link" value="${esc(inviteLink)}">
-          <button class="btn btn-primary" id="copy-link">Copy</button>
-        </div>
+        <p class="muted">${status}</p>
         <p class="muted">Invited so far: <strong>${d.invitees.length}</strong></p>
+        <a class="open-link" href="/invite">Open invite page →</a>
+      </section>`;
+  }
+
+  function invitedBySection(d) {
+    return `
+      <section class="card">
+        <h2>Invited by</h2>
+        <p>${d.invited_by ? esc(d.invited_by.full_name) : "Nobody yet. Register through an invite link to be attached to an inviter."}</p>
       </section>`;
   }
 
@@ -261,7 +47,7 @@
       const tag = yours ? "Your level" : locked ? "Locked" : "Open";
       const button = locked
         ? `<button class="btn btn-ghost btn-sm" disabled>Locked</button>`
-        : `<button class="btn btn-primary btn-sm" data-view="${l.level}">View boards</button>`;
+        : `<a class="btn btn-primary btn-sm" href="/boards?level=${l.level}">View boards</a>`;
       return `
         <div class="gift-card tier-${l.level} ${locked ? "locked" : ""} ${yours ? "mine" : ""}">
           <h4>${esc(l.name)}</h4>
@@ -278,12 +64,20 @@
       </section>`;
   }
 
-  function fundingSection(d) {
+  function depositSection(d) {
     if (!d.invited_by) {
-      return `<p class="muted">You are not attached to an inviter yet. Ask someone for their invite link to start depositing.</p>`;
+      return `
+        <section class="card">
+          <h2>Your deposit</h2>
+          <p class="muted">You are not attached to an inviter yet. Ask someone for their invite link to start depositing.</p>
+        </section>`;
     }
     if (!d.funding_board) {
-      return `<p class="alert alert-info">The board linked to your inviter is not accepting deposits right now.</p>`;
+      return `
+        <section class="card">
+          <h2>Your deposit</h2>
+          <p class="alert alert-info">The board linked to your inviter is not accepting deposits right now.</p>
+        </section>`;
     }
     const b = d.funding_board;
     const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
@@ -291,13 +85,16 @@
     if (d.deposit?.status === "CONFIRMED") status = `<span class="badge badge-ok">Deposit confirmed · slot ${d.deposit.slot_number}</span>`;
     else if (d.deposit?.status === "PENDING") status = `<span class="badge">Deposit recorded · awaiting confirmation</span>`;
     return `
-      <p class="legend-number">Legend #${b.legend_number}</p>
-      <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
-      <p class="amount">${money(b.gift_amount_kes)}</p>
-      <div class="progress"><div style="width:${pct}%"></div></div>
-      <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
-      ${status}
-      <div class="actions"><a class="btn btn-primary" href="/deposit">Go to deposit</a></div>`;
+      <section class="card">
+        <h2>Your deposit</h2>
+        <p class="legend-number">Legend #${b.legend_number}</p>
+        <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+        <p class="amount">${money(b.gift_amount_kes)}</p>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
+        ${status}
+        <div class="actions"><a class="btn btn-primary" href="/deposit">Go to deposit</a></div>
+      </section>`;
   }
 
   function myBoardSection(d) {
@@ -322,141 +119,52 @@
         <h2>Your board · Legend #${b.legend_number}</h2>
         <p class="muted">${esc(b.level_name)} · Level ${b.level} · ${money(b.gift_amount_kes)} per deposit · ${b.confirmed_count} of ${b.required} filled</p>
         <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
+        <a class="open-link" href="/boards?board=${esc(b.id)}">View this board →</a>
         ${decision}
       </section>`;
   }
 
-  // Deposits waiting for this user (as Legend) to confirm.
-  function renderPending(deposits) {
-    const el = document.getElementById("pending");
-    if (!deposits.length) {
-      el.innerHTML = `<h2>Deposits to confirm</h2><p class="muted">No deposits are waiting for confirmation.</p>`;
-      return;
-    }
-    const rows = deposits.map((g) => `
-      <tr>
-        <td>Legend #${g.legend_number}</td>
-        <td>${esc(g.sender_name)}<br><span class="muted">${esc(g.sender_phone)}</span></td>
-        <td>${money(g.amount_kes)}</td>
-        <td>${fmtDate(g.created_at)}</td>
-        <td><button class="btn btn-primary" data-confirm="${esc(g.id)}">Confirm</button></td>
-      </tr>`).join("");
-    el.innerHTML = `
-      <h2>Deposits to confirm</h2>
-      <p class="muted">Check each payment arrived on M-Pesa before confirming.</p>
-      <table><thead><tr><th>Board</th><th>Depositor</th><th>Amount</th><th>Recorded</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
-
-    el.querySelectorAll("[data-confirm]").forEach((button) => {
-      button.onclick = () => confirmDeposit(button.dataset.confirm, button);
-    });
-  }
-
-  async function loadPending() {
-    const el = document.getElementById("pending");
-    try {
-      const deposits = await GOL.api("/legend/pending-deposits");
-      renderPending(deposits);
-    } catch (error) {
-      el.innerHTML = `<h2>Deposits to confirm</h2><p class="alert alert-error">${esc(error.message)}</p>`;
-    }
-  }
-
-  async function confirmDeposit(giftId, button) {
-    if (!confirm("Confirm you have received this deposit?")) return;
-    button.disabled = true;
-    try {
-      await GOL.api(`/legend/pending-deposits/${giftId}/confirm`, { method: "POST" });
-      location.reload();
-    } catch (error) {
-      button.disabled = false;
-      showNotice(error.message);
-    }
-  }
-
-  // One board as a ring: the Legend in the centre, ten slots around it.
-  function boardRing(b) {
-    const bySlot = {};
-    b.slots.forEach((s) => (bySlot[s.slot_number] = s));
-
-    let items = "";
-    for (let i = 0; i < b.required; i++) {
-      const angle = ((-90 + i * (360 / b.required)) * Math.PI) / 180;
-      const x = 50 + 40 * Math.cos(angle);
-      const y = 50 + 40 * Math.sin(angle);
-      const s = bySlot[i + 1];
-      items += s
-        ? `<div class="ring-slot filled" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: ${esc(s.sender_name)}">${esc(initials(s.sender_name))}</div>`
-        : `<div class="ring-slot" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: open">${i + 1}</div>`;
-    }
-
+  function confirmSection() {
     return `
-      <div class="ring">
-        <div class="ring-center">
-          <span>Legend #${b.legend_number}</span>
-          <span class="legend-initials">${esc(initials(b.legend_name))}</span>
-        </div>
-        ${items}
-      </div>`;
+      <section class="card" id="pending-card">
+        <h2>Deposits to confirm</h2>
+        <p class="muted">Loading…</p>
+      </section>`;
   }
 
-  function boardCard(b) {
-    const names = b.slots.length
-      ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
-      : "No confirmed deposits yet.";
+  function boardsSection() {
     return `
-      <div class="board-box">
-        <div class="board-head">
-          <strong>Legend #${b.legend_number}</strong>
-          <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
-        </div>
-        ${boardRing(b)}
-        <div class="board-summary muted">${names}</div>
-      </div>`;
-  }
-
-  function renderBoardPanel() {
-    const el = document.getElementById("board-panel");
-    if (!el) return;
-    if (!selectedLevel) {
-      el.innerHTML = `<p class="muted">Choose an open level above to see its boards.</p>`;
-      return;
-    }
-    const name = LEVEL_NAMES[selectedLevel] || `Level ${selectedLevel}`;
-    const boards = ALL_BOARDS.filter((b) => b.level === selectedLevel);
-    if (!boards.length) {
-      el.innerHTML = `<h3>${esc(name)}</h3><p class="muted">No boards at this level yet.</p>`;
-      return;
-    }
-    el.innerHTML = `
-      <h3>${esc(name)} · ${money(boards[0].gift_amount_kes)} per deposit</h3>
-      ${boards.map(boardCard).join("")}`;
-  }
-
-  async function loadBoards() {
-    const el = document.getElementById("board-panel");
-    try {
-      const data = await GOL.api("/boards/overview");
-      ALL_BOARDS = data.boards;
-      renderBoardPanel();
-    } catch (error) {
-      el.innerHTML = `<p class="alert alert-error">${esc(error.message)}</p>`;
-    }
+      <section class="card">
+        <h2>Boards</h2>
+        <p class="muted">See every board at each open level, with its ten slots.</p>
+        <a class="btn btn-primary" href="/boards">Open boards</a>
+      </section>`;
   }
 
   function inviteesSection(d) {
-    const rows = d.invitees.length
-      ? d.invitees.map((i) => `
-          <tr>
-            <td>${esc(i.full_name)}</td>
-            <td>${fmtDate(i.joined_at)}</td>
-            <td>${i.has_deposited ? `<span class="badge badge-ok">Deposited</span>` : `<span class="badge">Not yet</span>`}</td>
-          </tr>`).join("")
-      : `<tr><td colspan="3" class="muted">Nobody has joined through your link yet.</td></tr>`;
+    const paid = d.invitees.filter((i) => i.has_deposited).length;
     return `
       <section class="card">
         <h2>People you invited</h2>
-        <table><thead><tr><th>Name</th><th>Joined</th><th>Deposit</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="muted">${d.invitees.length} joined · ${paid} deposited</p>
+        <a class="open-link" href="/invitees">View everyone you invited →</a>
       </section>`;
+  }
+
+  async function loadPendingSummary() {
+    const el = document.getElementById("pending-card");
+    try {
+      const deposits = await GOL.api("/legend/pending-deposits");
+      const text = deposits.length
+        ? `${deposits.length} deposit${deposits.length === 1 ? "" : "s"} waiting for your confirmation.`
+        : "No deposits are waiting for confirmation.";
+      el.innerHTML = `
+        <h2>Deposits to confirm</h2>
+        <p class="muted">${text}</p>
+        <a class="open-link" href="/confirm">Open confirmations →</a>`;
+    } catch (error) {
+      el.innerHTML = `<h2>Deposits to confirm</h2><p class="alert alert-error">${esc(error.message)}</p>`;
+    }
   }
 
   function render(d, levels) {
@@ -472,64 +180,27 @@
       </header>
       <main class="container">
         ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
-        <div id="notice" class="alert" hidden></div>
         <div class="grid">
           ${inviteSection(d)}
-          <section class="card">
-            <h2>Invited by</h2>
-            <p>${d.invited_by ? esc(d.invited_by.full_name) : "Nobody yet. Register through an invite link to be attached to an inviter."}</p>
-          </section>
+          ${invitedBySection(d)}
         </div>
         ${giftLevelsSection(levels, u.current_level)}
-        <section class="card">
-          <h2>Your deposit</h2>
-          ${fundingSection(d)}
-        </section>
+        ${depositSection(d)}
         ${myBoardSection(d)}
-        <section class="card" id="pending"><h2>Deposits to confirm</h2><p class="muted">Loading…</p></section>
-        <section class="card" id="levels">
-          <h2>Boards</h2>
-          <div id="board-panel"><p class="muted">Loading…</p></div>
-        </section>
-        ${inviteesSection(d)}
+        ${confirmSection()}
+        <div class="grid">
+          ${boardsSection()}
+          ${inviteesSection(d)}
+        </div>
       </main>`;
 
     document.getElementById("logout").onclick = GOL.logout;
-
-    const copyButton = document.getElementById("copy-link");
-    if (copyButton) {
-      copyButton.onclick = async () => {
-        const input = document.getElementById("invite-link");
-        try {
-          await navigator.clipboard.writeText(input.value);
-        } catch {
-          input.select();
-          document.execCommand("copy");
-        }
-        showNotice("Invite link copied.", "ok");
-      };
-    }
 
     root.querySelectorAll("[data-decide]").forEach((button) => {
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
     });
 
-    root.querySelectorAll("[data-view]").forEach((button) => {
-      button.onclick = () => {
-        selectedLevel = Number(button.dataset.view);
-        root.querySelectorAll(".gift-card").forEach((c) => c.classList.remove("selected"));
-        button.closest(".gift-card").classList.add("selected");
-        renderBoardPanel();
-      };
-    });
-
-    loadPending();
-    loadBoards();
-  }
-
-  function showNotice(text, kind = "error") {
-    const el = document.getElementById("notice");
-    if (el) GOL.showMessage(el, text, kind);
+    loadPendingSummary();
   }
 
   async function decide(boardId, upgrade) {
@@ -541,7 +212,7 @@
       await GOL.api(`/boards/${boardId}/decision`, { method: "POST", body: { upgrade } });
       location.reload();
     } catch (error) {
-      showNotice(error.message);
+      alert(error.message);
     }
   }
 
