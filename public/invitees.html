@@ -10,22 +10,30 @@
   <script src="/js/api.js"></script>
 </head>
 <body class="dash">
-<div id="root"><p class="container muted">Loading…</p></div>
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/invite">Invite page</a>
+    <a href="/dashboard#invited-by">Invited by</a>
+    <a href="/dashboard#gift-levels">Gift levels</a>
+    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees" class="active">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container" style="max-width:820px">
+  <a class="back-link" href="/dashboard">← Back to dashboard</a>
+  <p class="muted">Loading…</p>
+</main>
+
 <script>
   const root = document.getElementById("root");
   const { esc, fmtDate } = GOL;
-
-  function page(inner) {
-    root.innerHTML = `
-      <header class="topbar">
-        <strong>Gift of Legends</strong>
-        <span><a href="/dashboard">Dashboard</a><a href="/academy">Academy</a></span>
-      </header>
-      <main class="container" style="max-width:820px">
-        <a class="back-link" href="/dashboard">← Back to dashboard</a>
-        ${inner}
-      </main>`;
-  }
 
   (async () => {
     try {
@@ -43,7 +51,8 @@
             </tr>`).join("")
         : `<tr><td colspan="3" class="muted">Nobody has joined through your link yet.</td></tr>`;
 
-      page(`
+      root.innerHTML = `
+        <a class="back-link" href="/dashboard">← Back to dashboard</a>
         <section class="card">
           <h2>People you invited</h2>
           <p class="muted">${invitees.length} joined · ${paid} deposited</p>
@@ -51,9 +60,9 @@
             <thead><tr><th>Name</th><th>Joined</th><th>Deposit</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
-        </section>`);
+        </section>`;
     } catch (error) {
-      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+      root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
     }
   })();
 </script>
