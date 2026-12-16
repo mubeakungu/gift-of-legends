@@ -10,22 +10,36 @@
   <script src="/js/api.js"></script>
 </head>
 <body class="dash">
-<div id="root"><p class="container muted">Loading…</p></div>
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/invite" class="active">Invite page</a>
+    <a href="/dashboard#invited-by">Invited by</a>
+    <a href="/dashboard#gift-levels">Gift levels</a>
+    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container" style="max-width:720px">
+  <a class="back-link" href="/dashboard">← Back to dashboard</a>
+  <p class="muted">Loading…</p>
+</main>
+
 <script>
   const root = document.getElementById("root");
   const { esc } = GOL;
 
-  function page(inner) {
+  function showBody(inner) {
     root.innerHTML = `
-      <header class="topbar">
-        <strong>Gift of Legends</strong>
-        <span><a href="/dashboard">Dashboard</a><a href="/academy">Academy</a></span>
-      </header>
-      <main class="container" style="max-width:720px">
-        <a class="back-link" href="/dashboard">← Back to dashboard</a>
-        <div id="notice" class="alert" hidden></div>
-        ${inner}
-      </main>`;
+      <a class="back-link" href="/dashboard">← Back to dashboard</a>
+      <div id="notice" class="alert" hidden></div>
+      ${inner}`;
   }
 
   (async () => {
@@ -35,7 +49,7 @@
       const u = d.user;
 
       if (!u.invite_unlocked || !u.referral_code) {
-        page(`
+        showBody(`
           <section class="card">
             <h2>Your invite link</h2>
             <div class="invite-locked">
@@ -48,7 +62,7 @@
       const link = `${location.origin}/register?ref=${encodeURIComponent(u.referral_code)}`;
       const message = `Join Gift of Legends through my invite link: ${link}`;
 
-      page(`
+      showBody(`
         <section class="card">
           <h2>Your invite link</h2>
           <p class="muted">Anyone who signs up through this link is recorded under you.</p>
@@ -73,7 +87,7 @@
         GOL.showMessage(document.getElementById("notice"), "Invite link copied.", "ok");
       };
     } catch (error) {
-      page(`<section class="card alert alert-error">${esc(error.message)}</section>`);
+      root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
     }
   })();
 </script>
