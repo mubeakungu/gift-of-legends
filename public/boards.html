@@ -67,6 +67,7 @@
 
 <main class="container" style="max-width:960px">
   <a class="back-link" href="/dashboard">← Back to dashboard</a>
+  <div id="mine"></div>
   <div id="tabs" class="tabs"></div>
   <section class="card">
     <div id="content"><p class="muted">Loading…</p></div>
@@ -87,6 +88,11 @@
   let BOARDS = [];
   let currentLevel = null;
   let boardFilter = null;
+
+  // Completed boards are history, so only boards still running are shown.
+  function activeBoards() {
+    return BOARDS.filter((b) => b.status !== "COMPLETED");
+  }
 
   function initials(name) {
     return String(name || "")
@@ -178,13 +184,13 @@
       return;
     }
 
-    let boards = BOARDS.filter((b) => b.level === currentLevel);
+    let boards = activeBoards().filter((b) => b.level === currentLevel);
     if (boardFilter) boards = boards.filter((b) => b.id === boardFilter);
 
     if (!boards.length) {
       el.innerHTML = `
         <h2 style="margin-top:0">${esc(level.name)} · ${money(level.gift_amount_kes)} per deposit</h2>
-        <p class="muted">No boards at this level yet.</p>`;
+        <p class="muted">No boards running at this level right now.</p>`;
       return;
     }
 
