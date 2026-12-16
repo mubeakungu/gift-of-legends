@@ -3,10 +3,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from app.database import Base, engine
 from app.routes import router
 
 Base.metadata.create_all(bind=engine)
+
+# Adds columns that newer code expects. Safe to run on every start.
+with engine.begin() as conn:
+    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_expires_at TIMESTAMPTZ"))
 
 PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
 
