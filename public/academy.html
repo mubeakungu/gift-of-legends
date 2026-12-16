@@ -6,28 +6,166 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Academy · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/api.js"></script>
   <style>
-    .academy h2 { margin-top: 8px; }
-    .academy ol, .academy ul { padding-left: 20px; margin: 8px 0; }
-    .academy li { margin-bottom: 6px; }
-    .glossary td:first-child { font-weight: 700; width: 30%; white-space: nowrap; }
-    .notice-box {
-      border-left: 4px solid var(--gold);
-      background: #fff7e0;
-      padding: 14px 16px;
-      border-radius: 10px;
-      color: #5a4300;
-      font-size: 0.95rem;
+    body {
+      background:
+        radial-gradient(1100px 420px at 10% -10%, rgba(224, 165, 38, 0.12), transparent 60%),
+        radial-gradient(900px 420px at 110% 0%, rgba(15, 123, 79, 0.12), transparent 55%),
+        var(--bg);
     }
-    .level-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 8px; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: linear-gradient(90deg, var(--green-dark), var(--green));
+      color: #fff;
+      border-bottom: none;
+      box-shadow: 0 4px 18px rgba(10, 92, 58, 0.25);
+    }
+    .topbar strong { font-size: 1.05rem; letter-spacing: 0.02em; }
+    .topbar a { color: #fff; font-weight: 600; text-decoration: none; opacity: 0.92; }
+    .topbar a:hover { opacity: 1; text-decoration: underline; }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, var(--green-dark) 0%, var(--green) 65%, #1b8f5c 100%);
+      color: #fff;
+      padding: 44px 20px 56px;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      width: 320px;
+      height: 320px;
+      right: -110px;
+      top: -130px;
+      border-radius: 50%;
+      background: rgba(224, 165, 38, 0.18);
+    }
+    .hero-inner { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; }
+    .eyebrow {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .hero h1 { font-size: 2.3rem; line-height: 1.15; margin: 0 0 10px; font-weight: 800; }
+    .hero h1 em { font-style: normal; color: var(--gold); }
+    .hero p { margin: 0; font-size: 1.05rem; opacity: 0.94; max-width: 600px; }
+
+    main.academy { max-width: 860px; margin: -28px auto 0; padding: 0 20px 48px; position: relative; z-index: 2; }
+
+    /* Section cards */
+    .academy .card {
+      border-radius: 18px;
+      border-color: transparent;
+      box-shadow: 0 6px 20px rgba(20, 40, 30, 0.07);
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+    .academy h2 {
+      position: relative;
+      padding-left: 14px;
+      color: var(--green-dark);
+      font-size: 1.2rem;
+      margin: 0 0 12px;
+    }
+    .academy h2::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 4px;
+      bottom: 4px;
+      width: 4px;
+      border-radius: 4px;
+      background: linear-gradient(var(--gold), var(--green));
+    }
+    .academy ol { padding-left: 22px; margin: 6px 0 0; }
+    .academy li { margin-bottom: 8px; }
+    .academy li::marker { color: var(--green); font-weight: 700; }
+    .academy .intro { margin: 0; color: var(--muted); }
+
+    /* Level tiles */
+    .level-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
     .level-item {
+      position: relative;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f2 100%);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
+      border-radius: 16px;
+      padding: 20px 12px 16px;
       text-align: center;
-      background: #fff;
+      box-shadow: 0 8px 22px rgba(20, 40, 30, 0.07);
+      overflow: hidden;
     }
-    .level-item strong { display: block; color: var(--green-dark); }
+    .level-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 6px;
+      background: var(--accent, #8a8a8a);
+    }
+    .level-item.tier-1 { --accent: #a0522d; }
+    .level-item.tier-2 { --accent: #9aa3ad; }
+    .level-item.tier-3 { --accent: #c9a227; }
+    .level-item.tier-4 { --accent: #6a4c93; }
+    .level-item strong { display: block; color: var(--green-dark); font-size: 1.08rem; margin-bottom: 4px; }
+    .level-item .amt { font-weight: 800; color: var(--text); font-size: 1.12rem; }
+    .level-item .per { color: var(--muted); font-size: 0.82rem; }
+
+    /* Glossary */
+    .glossary { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .glossary td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .glossary tr:last-child td { border-bottom: none; }
+    .glossary td:first-child { font-weight: 700; width: 30%; white-space: nowrap; color: var(--green-dark); }
+
+    /* Notices */
+    .notice {
+      background: #fff;
+      border: 1px solid #f1e2b3;
+      border-left: 5px solid var(--gold);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: 0 8px 22px rgba(224, 165, 38, 0.08);
+      color: #5a4300;
+      font-size: 0.97rem;
+    }
+    .notice p { margin: 0 0 10px; }
+    .notice p:last-child { margin-bottom: 0; }
+    .notice a { color: var(--green-dark); font-weight: 600; }
+
+    .support-line { margin: 0 0 14px; color: var(--muted); }
+    .support-line a { color: var(--green); font-weight: 600; }
+    .back-btn {
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--green), #13996a);
+      color: #fff;
+      font-weight: 600;
+      text-decoration: none;
+      box-shadow: 0 6px 16px rgba(15, 123, 79, 0.25);
+    }
+    .back-btn:hover { background: linear-gradient(135deg, var(--green-dark), var(--green)); }
+
+    @media (max-width: 560px) {
+      .hero h1 { font-size: 1.9rem; }
+      .glossary td:first-child { white-space: normal; width: auto; }
+    }
   </style>
 </head>
 <body>
@@ -37,12 +175,15 @@
   <span><a href="/dashboard">Dashboard</a></span>
 </header>
 
-<main class="container academy" style="max-width:820px">
+<section class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">Academy</span>
+    <h1>How Gift of <em>Legends</em> works</h1>
+    <p>A guide to joining, depositing, and how boards fill, plus what to watch out for.</p>
+  </div>
+</section>
 
-  <section class="card">
-    <h1>Academy</h1>
-    <p class="muted">A guide to how Gift of Legends works, what to do, and what to watch out for.</p>
-  </section>
+<main class="academy">
 
   <section class="card">
     <h2>1. Getting started</h2>
@@ -55,9 +196,9 @@
 
   <section class="card">
     <h2>2. Gift levels</h2>
-    <p class="muted">Each level has its own deposit amount, set by the platform. Levels you have not reached are locked on your dashboard.</p>
+    <p class="intro">Each level has its own deposit amount, set by the platform. Levels you have not reached are locked on your dashboard.</p>
     <div id="levels" class="level-list">
-      <p class="muted">Loading levels…</p>
+      <p class="muted" style="grid-column:1/-1">Loading levels…</p>
     </div>
   </section>
 
@@ -80,7 +221,6 @@
       <li>Send the payment, then tap <strong>Record my deposit</strong>.</li>
       <li>Wait for the Legend to confirm. Your slot appears on the board once it is confirmed.</li>
     </ol>
-    <div class="alert alert-info">Only pay the number shown on your deposit page. If something looks different, do not pay and contact support.</div>
   </section>
 
   <section class="card">
@@ -99,20 +239,20 @@
 
   <section class="card">
     <h2>6. Important</h2>
-    <div class="notice-box">
-      <p style="margin:0 0 8px">Gift of Legends is a platform created to help many kenyans make money through gifting at this festive season.</p>
-      <p style="margin:0">It's a program that will last and intended to move chamas to an online platform.</p>
+    <div class="notice">
+      <p>Gift of Legends does not guarantee any return, and you can lose the money you deposit. Only deposit what you can afford to lose.</p>
+      <p>Only pay the number shown on your deposit page. If anything looks different, do not pay and contact support.</p>
+      <p>If you are unsure about the risks, get independent financial or legal advice before you join.</p>
     </div>
   </section>
 
-  <section class="card center">
-    <p class="muted" id="support-line" hidden>Questions? Email <a id="support-link" href="#"></a></p>
-    <a class="btn btn-primary" href="/dashboard">Back to dashboard</a>
+  <section class="card center" style="text-align:center">
+    <p class="support-line" id="support-line" hidden>Questions? Email <a id="support-link" href="#"></a></p>
+    <a class="back-btn" href="/dashboard">Back to dashboard</a>
   </section>
 
 </main>
 
-<script src="/js/api.js"></script>
 <script>
   async function loadLevels() {
     const el = document.getElementById("levels");
@@ -121,9 +261,10 @@
       if (!res.ok) throw new Error();
       const { levels, support_email } = await res.json();
       el.innerHTML = levels.map((l) => `
-        <div class="level-item">
+        <div class="level-item tier-${Math.min(l.level, 4)}">
           <strong>${GOL.esc(l.name)}</strong>
-          ${GOL.money(l.gift_amount_kes)} per deposit
+          <div class="amt">${GOL.money(l.gift_amount_kes)}</div>
+          <div class="per">per deposit</div>
         </div>`).join("");
 
       if (support_email) {
@@ -133,7 +274,7 @@
         document.getElementById("support-line").hidden = false;
       }
     } catch {
-      el.innerHTML = `<p class="muted">Levels are unavailable right now.</p>`;
+      el.innerHTML = `<p class="muted" style="grid-column:1/-1">Levels are unavailable right now.</p>`;
     }
   }
   loadLevels();
