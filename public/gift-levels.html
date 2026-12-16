@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gift levels · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="dash">
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/invite">Invite page</a>
+    <a href="/invited-by">Invited by</a>
+    <a href="/gift-levels" class="active">Gift levels</a>
+    <a href="/deposit">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container">
+  <p class="muted">Loading…</p>
+</main>
+
+<script>
+  const root = document.getElementById("root");
+  const { esc, money } = GOL;
+
+  function render(levels, currentLevel) {
+    const cards = levels.map((l) => {
+      const locked = l.level > currentLevel;
+      const yours = l.level === currentLevel;
+      const tag = yours ? "Your level" : locked ? "Locked" : "Open";
+      const button = locked
+        ? `<button class="btn btn-ghost btn-sm" disabled>Locked</button>`
+        : `<a class="btn btn-primary btn-sm" href="/boards?level=${l.level}">View boards</a>`;
+      return `
+        <div class="gift-card tier-${l.level} ${locked ? "locked" : ""} ${yours ? "mine" : ""}">
+          <h4>${esc(l.name)}</h4>
+          <div class="value">${money(l.gift_amount_kes)}</div>
+          <div class="level-tag">${tag} · Level ${l.level}</div>
+          ${button}
+        </div>`;
+    }).join("");
+
+    root.innerHTML = `
+      <section class="card">
+        <h2>Gift levels</h2>
+        <p class="muted">Open levels show the boards running at that level. Levels you have not reached are locked.</p>
+        <div class="gift-levels-grid">${cards}</div>
+      </section>`;
+  }
+
+  (async () => {
+    try {
+      const d = await GOL.loadSession();
+      if (!d) return;
+      const { levels } = await GOL.api("/levels");
+      render(levels, d.user.current_level);
+    } catch (error) {
+      root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
+    }
+  })();
+</script>
+</body>
+</html>
