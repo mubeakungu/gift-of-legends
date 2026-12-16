@@ -33,6 +33,18 @@
       padding: 14px 16px;
       color: #5a4300;
     }
+    .mine-tag {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #2b1d00;
+      font-size: 0.75rem;
+      font-weight: 700;
+      vertical-align: middle;
+    }
+    .board-box.mine { border-color: var(--green); box-shadow: 0 0 0 2px rgba(15, 123, 79, 0.15); }
   </style>
 </head>
 <body class="dash">
@@ -55,7 +67,6 @@
 
 <main class="container" style="max-width:960px">
   <a class="back-link" href="/dashboard">← Back to dashboard</a>
-  <div id="mine"></div>
   <div id="tabs" class="tabs"></div>
   <section class="card">
     <div id="content"><p class="muted">Loading…</p></div>
@@ -110,47 +121,36 @@
       </div>`;
   }
 
-  function myBoardBlock() {
-    const b = ME.my_board;
-    if (!b) return "";
-
-    const slots = b.slots.length
-      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
-      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
-
-    let decision = "";
-    if (b.status === "AWAITING_UPGRADE_CHOICE") {
-      const next = LEVELS.find((l) => l.level === b.level + 1);
-      decision = `
-        <div class="alert alert-info">Your board is full. Choose what happens next.</div>
-        <div class="actions">
-          ${next ? `<button class="btn btn-primary" data-decide="true">Upgrade to ${esc(next.name)}</button>` : ""}
-          <button class="btn btn-danger" data-decide="false">Decline upgrade</button>
-        </div>`;
-    }
-
+  // Decision buttons only appear on the member's own board, once it is full.
+  function decisionBlock(b) {
+    if (b.status !== "AWAITING_UPGRADE_CHOICE") return "";
+    const next = LEVELS.find((l) => l.level === b.level + 1);
     return `
-      <section class="card">
-        <h2>Your board · Legend #${b.legend_number}</h2>
-        <p class="muted">${esc(b.level_name)} · Level ${b.level} · ${money(b.gift_amount_kes)} per deposit · ${b.confirmed_count} of ${b.required} filled</p>
-        ${boardRing(b)}
-        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
-        ${decision}
-      </section>`;
+      <div class="alert alert-info">Your board is full. Choose what happens next.</div>
+      <div class="actions">
+        ${next ? `<button class="btn btn-primary" data-decide="true" data-board="${esc(b.id)}">Upgrade to ${esc(next.name)}</button>` : ""}
+        <button class="btn btn-danger" data-decide="false" data-board="${esc(b.id)}">Decline upgrade</button>
+      </div>`;
   }
 
   function boardCard(b) {
+    const mine = ME.my_board && ME.my_board.id === b.id;
     const names = b.slots.length
       ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
       : "No confirmed deposits yet.";
+    const slotRows = b.slots.length
+      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
+      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
     return `
-      <div class="board-box" id="board-${esc(b.id)}">
+      <div class="board-box ${mine ? "mine" : ""}" id="board-${esc(b.id)}">
         <div class="board-head">
           <strong>Legend #${b.legend_number}</strong>
+          ${mine ? `<span class="mine-tag">Your board</span>` : ""}
           <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
         </div>
         ${boardRing(b)}
-        <div class="board-summary muted">${names}</div>
+        ${mine ? `<table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slotRows}</tbody></table>` : `<div class="board-summary muted">${names}</div>`}
+        ${mine ? decisionBlock(b) : ""}
       </div>`;
   }
 
@@ -192,6 +192,10 @@
       <h2 style="margin-top:0">${esc(level.name)} · ${money(level.gift_amount_kes)} per deposit</h2>
       ${boardFilter ? `<p class="muted"><a href="/boards?level=${currentLevel}">Show all boards at this level</a></p>` : ""}
       ${boards.map(boardCard).join("")}`;
+
+    el.querySelectorAll("[data-decide]").forEach((button) => {
+      button.onclick = () => decide(button.dataset.board, button.dataset.decide === "true");
+    });
   }
 
   async function decide(boardId, upgrade) {
@@ -224,12 +228,6 @@
       } else {
         currentLevel = Number(params.get("level")) || ME.user.current_level;
       }
-
-      const mine = document.getElementById("mine");
-      mine.innerHTML = myBoardBlock();
-      mine.querySelectorAll("[data-decide]").forEach((button) => {
-        button.onclick = () => decide(ME.my_board.id, button.dataset.decide === "true");
-      });
 
       renderTabs();
       renderContent();
