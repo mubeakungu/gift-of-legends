@@ -6,6 +6,9 @@ from app.models import Board, Gift, User
 
 ACTIVE_BOARD_STATUSES = ("OPEN", "AWAITING_UPGRADE_CHOICE")
 
+# The first Legend's first invitees take the first places in line, one per full board.
+ROOT_LINE_SIZE = REQUIRED_GIFTS_PER_BOARD
+
 
 def next_legend_number(db: Session) -> int:
     return (db.scalar(select(func.max(Board.legend_number))) or 0) + 1
@@ -21,7 +24,7 @@ def add_board(db: Session, *, level: int, legend_id: str, status: str = "OPEN") 
         status=status,
     )
     db.add(board)
-    db.flush()  # make the number visible to the next next_legend_number() call
+    db.flush()  # make the number and id visible to the rest of this transaction
     return board
 
 
@@ -43,24 +46,95 @@ def _latest_board_led(db: Session, legend_id: str) -> Board | None:
     )
 
 
-def _leads_open_board_at_level(db: Session, user_id: str, level: int) -> bool:
-    """True if this member already leads an active board at this level."""
+def _root_legend_id(db: Session) -> str | None:
+    """The first registered member who has led a board. They start the line."""
     return db.scalar(
-        select(Board.id)
-        .where(
-            Board.legend_id == user_id,
-            Board.level == level,
-            Board.status.in_(ACTIVE_BOARD_STATUSES),
-        )
+        select(User.id)
+        .join(Board, Board.legend_id == User.id)
+        .order_by(User.created_at.asc(), User.id.asc())
         .limit(1)
-    ) is not None
+    )
+
+
+def _children(db: Session, user_id: str, seen: set[str]) -> list[str]:
+    """Active direct invitees of a member, oldest first, skipping anyone already in the line."""
+    rows = db.scalars(
+        select(User.id)
+        .where(User.referred_by_id == user_id, User.status == "ACTIVE")
+        .order_by(User.created_at.asc(), User.id.asc())
+    ).all()
+    return [uid for uid in rows if uid not in seen]
+
+
+def _invite_line(db: Session) -> list[str]:
+    """The order in which members become Legends.
+
+    Legend #1's first invitees come first. After those, the invitees of the first of them follow,
+    then the invitees of the second, and so on.
+    """
+    root = _root_legend_id(db)
+    if not root:
+        return []
+
+    seen = {root}
+    first = _children(db, root, seen)[:ROOT_LINE_SIZE]
+    seen.update(first)
+
+    line = list(first)
+    sources = list(first)
+    i = 0
+    while i < len(sources):
+        for child in _children(db, sources[i], seen):
+            seen.add(child)
+            line.append(child)
+            sources.append(child)
+        i += 1
+    return line
+
+
+def _next_in_line(db: Session) -> str | None:
+    """The next member in line who has paid and has not led a board yet."""
+    for uid in _invite_line(db):
+        user = db.get(User, uid)
+        if not user or user.status != "ACTIVE":
+            continue
+        if db.scalar(select(Board.id).where(Board.legend_id == uid).limit(1)):
+            continue  # already led a board
+        paid = db.scalar(
+            select(Gift.id).where(Gift.sender_id == uid, Gift.status == "CONFIRMED").limit(1)
+        )
+        if paid:
+            return uid
+    return None
+
+
+def _set_successor(db: Session, board: Board) -> str | None:
+    """Give a full board its successor: the next person in line becomes Legend at the same level."""
+    candidate = _next_in_line(db)
+    if not candidate:
+        return None
+    successor = add_board(db, level=board.level, legend_id=candidate)
+    board.successor_board_id = successor.id
+    return successor.id
+
+
+def _retry_stuck_successors(db: Session) -> None:
+    """Full boards that found nobody in line to take over get another try after each confirmation."""
+    stuck = db.scalars(
+        select(Board).where(
+            Board.status == "AWAITING_UPGRADE_CHOICE",
+            Board.successor_board_id.is_(None),
+        )
+    ).all()
+    for board in stuck:
+        _set_successor(db, board)
 
 
 def _current_open_board(db: Session, board: Board) -> Board | None:
-    """Return the board deposits should go to, starting from `board`.
+    """Follow a board to the board that is taking deposits now.
 
-    An open board is returned as it is. A full or completed board hands over to the board of
-    its slot 1 depositor, at the same level. That board may fill too, so the search repeats.
+    An open board is used as it is. A full or completed board hands over to its successor,
+    and the search repeats until it reaches an open board.
     """
     seen: set[str] = set()
     current: Board | None = board
@@ -68,26 +142,9 @@ def _current_open_board(db: Session, board: Board) -> Board | None:
         seen.add(current.id)
         if current.status == "OPEN":
             return current
-
-        first_id = db.scalar(
-            select(Gift.sender_id).where(
-                Gift.board_id == current.id,
-                Gift.status == "CONFIRMED",
-                Gift.slot_number == 1,
-            )
-        )
-        if not first_id:
+        if not current.successor_board_id:
             return None
-
-        current = db.scalar(
-            select(Board)
-            .where(
-                Board.legend_id == first_id,
-                Board.level == current.level,
-                Board.status.in_(ACTIVE_BOARD_STATUSES),
-            )
-            .order_by(Board.legend_number.asc())
-        )
+        current = db.get(Board, current.successor_board_id)
     return None
 
 
@@ -95,20 +152,17 @@ def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
     """Return the open board a person funds when invited by `inviter_id`.
 
     The search walks up the invite chain to the nearest Legend. If that Legend's board is full,
-    or the Legend declined and was removed, the deposit goes to the board of the next Legend,
-    the first depositor on the board.
+    or the Legend declined and was removed, the deposit follows the board's successor.
     """
     seen: set[str] = set()
     current_id = inviter_id
     while current_id and current_id not in seen:
         seen.add(current_id)
 
-        # A Legend with an active board funds it, or the successor if that board is full
         board = find_active_board(db, current_id)
         if board:
             return _current_open_board(db, board)
 
-        # A Legend whose board is completed (declined, removed, or upgraded) hands over to the successor
         last = _latest_board_led(db, current_id)
         if last:
             return _current_open_board(db, last)
@@ -148,25 +202,11 @@ def serialize_board(db: Session, board: Board) -> dict:
     }
 
 
-def _open_successor_board(db: Session, board: Board) -> str | None:
-    """When a board fills, the slot 1 depositor becomes Legend of a new board at the same level."""
-    first_id = db.scalar(
-        select(Gift.sender_id).where(
-            Gift.board_id == board.id,
-            Gift.status == "CONFIRMED",
-            Gift.slot_number == 1,
-        )
-    )
-    if not first_id or _leads_open_board_at_level(db, first_id, board.level):
-        return None
-    return add_board(db, level=board.level, legend_id=first_id).id
-
-
 def confirm_gift(db: Session, *, gift_id: str) -> dict:
     """Confirm a pending deposit and assign the next free slot.
 
-    Slot 10: the board is full. The slot 1 depositor becomes Legend of a new board,
-    and the current Legend chooses to upgrade or decline.
+    When slot 10 is confirmed, the board is full. The next person in line becomes Legend
+    at the same level, and the current Legend chooses to upgrade or decline.
     """
     gift = db.get(Gift, gift_id)
     if not gift:
@@ -203,7 +243,9 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     successor_board_id = None
     if board_full:
         board.status = "AWAITING_UPGRADE_CHOICE"
-        successor_board_id = _open_successor_board(db, board)
+        successor_board_id = _set_successor(db, board)
+
+    _retry_stuck_successors(db)
 
     db.commit()
     return {
