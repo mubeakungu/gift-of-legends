@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invited by · Gift of Legends</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dash.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="dash">
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/invite">Invite page</a>
+    <a href="/invited-by" class="active">Invited by</a>
+    <a href="/gift-levels">Gift levels</a>
+    <a href="/deposit">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container" style="max-width:720px">
+  <p class="muted">Loading…</p>
+</main>
+
+<script>
+  const root = document.getElementById("root");
+  const { esc, money } = GOL;
+
+  function render(d) {
+    const b = d.funding_board;
+
+    const inviter = d.invited_by
+      ? `<p class="legend-number" style="font-size:1.8rem">${esc(d.invited_by.full_name)}</p>
+         <p class="muted">The member whose invite link you joined through.</p>`
+      : `<p class="muted">You were not invited by anyone yet. Ask a member for their invite link to be attached to an inviter.</p>`;
+
+    const deposit = b
+      ? `<section class="card">
+           <h2>Where your deposit goes</h2>
+           <p class="legend-number">Legend #${b.legend_number}</p>
+           <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+           <p class="amount">${money(b.gift_amount_kes)}</p>
+           <div class="actions"><a class="btn btn-primary" href="/deposit">Go to deposit</a></div>
+         </section>`
+      : "";
+
+    root.innerHTML = `
+      <section class="card">
+        <h2>Invited by</h2>
+        ${inviter}
+      </section>
+      ${deposit}`;
+  }
+
+  (async () => {
+    try {
+      const d = await GOL.loadSession();
+      if (d) render(d);
+    } catch (error) {
+      root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
+    }
+  })();
+</script>
+</body>
+</html>
