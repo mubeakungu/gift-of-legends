@@ -1,5 +1,5 @@
 import secrets
-
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import func, select
@@ -21,6 +21,9 @@ from app.schemas import DecisionRequest, LoginRequest, RegisterRequest
 
 router = APIRouter(prefix="/api")
 
+# How long a generated invite link works. A Legend can generate a new one at any time.
+INVITE_LINK_MINUTES = 15
+
 
 def _user_payload(user: User) -> dict:
     return {
@@ -38,18 +41,22 @@ def _auth_response(user: User) -> dict:
 
 
 def _leads_a_board(db: Session, user_id: str) -> bool:
-    """True once a member has led a board. Their invite link unlocks at that point."""
+    """True while a member leads a board. Only Legends can have an invite link."""
     return db.scalar(select(Board.id).where(Board.legend_id == user_id).limit(1)) is not None
 
 
-def _active_user_by_code(db: Session, code: str) -> User | None:
-    """An invite code only works if its owner is an active member who leads (or has led) a board."""
-    user = db.scalar(
-        select(User).where(User.referral_code == code.strip().upper(), User.status == "ACTIVE")
-    )
-    if user and _leads_a_board(db, user.id):
-        return user
-    return None
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _invite_is_valid(user: User) -> bool:
+    """True if the member's current invite link has not expired yet."""
+    if not user.referral_code or user.invite_expires_at is None:
+        return False
+    expires = user.invite_expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    return _now() < expires
 
 
 def _new_referral_code(db: Session) -> str:
@@ -58,6 +65,22 @@ def _new_referral_code(db: Session) -> str:
         if not db.scalar(select(User.id).where(User.referral_code == code)):
             return code
     raise HTTPException(status_code=500, detail="Could not generate an invite code, try again")
+
+
+def _issue_invite(db: Session, user: User) -> None:
+    """Replace the member's invite link. The old code stops working straight away."""
+    user.referral_code = _new_referral_code(db)
+    user.invite_expires_at = _now() + timedelta(minutes=INVITE_LINK_MINUTES)
+
+
+def _active_user_by_code(db: Session, code: str) -> User | None:
+    """An invite code only works if its owner is an active Legend and the link has not expired."""
+    user = db.scalar(
+        select(User).where(User.referral_code == code.strip().upper(), User.status == "ACTIVE")
+    )
+    if user and _leads_a_board(db, user.id) and _invite_is_valid(user):
+        return user
+    return None
 
 
 @router.post("/auth/register", status_code=201)
@@ -131,7 +154,7 @@ def get_referrer(referral_code: str, db: Session = Depends(get_db)):
     """Public lookup used by the registration page to show who invited the visitor."""
     inviter = _active_user_by_code(db, referral_code)
     if not inviter:
-        raise HTTPException(status_code=404, detail="Invite link not found")
+        raise HTTPException(status_code=404, detail="Invite link not found or expired")
     return {"inviter_name": inviter.full_name}
 
 
@@ -139,7 +162,7 @@ def get_referrer(referral_code: str, db: Session = Depends(get_db)):
 def get_board_by_invite(referral_code: str, db: Session = Depends(get_db)):
     inviter = _active_user_by_code(db, referral_code)
     if not inviter:
-        raise HTTPException(status_code=404, detail="Invite link not found")
+        raise HTTPException(status_code=404, detail="Invite link not found or expired")
 
     board = resolve_funding_board(db, inviter.id)
     if not board:
@@ -150,6 +173,27 @@ def get_board_by_invite(referral_code: str, db: Session = Depends(get_db)):
         "board": serialize_board(db, board),
         # The Legend's M-Pesa number, shown on the deposit page
         "legend_phone": board.legend.phone,
+    }
+
+
+@router.post("/me/invite-link")
+def generate_invite_link(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Generate a new invite link. Only Legends can do this. The previous link stops working."""
+    user = db.get(User, user_id)
+    if not user or user.status != "ACTIVE":
+        raise HTTPException(status_code=403, detail="Active account required")
+    if not _leads_a_board(db, user.id):
+        raise HTTPException(status_code=403, detail="Your invite link unlocks when you become a Legend")
+
+    _issue_invite(db, user)
+    db.commit()
+    return {
+        "referral_code": user.referral_code,
+        "expires_at": user.invite_expires_at.isoformat(),
+        "minutes": INVITE_LINK_MINUTES,
     }
 
 
@@ -176,6 +220,17 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    unlocked = _leads_a_board(db, user.id)
+    valid = unlocked and _invite_is_valid(user)
+
+    user_data = _user_payload(user)
+    # The code is only sent while the link is valid
+    if not valid:
+        user_data["referral_code"] = None
+    user_data["invite_unlocked"] = unlocked
+    user_data["invite_valid"] = valid
+    user_data["invite_expires_at"] = user.invite_expires_at.isoformat() if valid else None
 
     inviter = db.get(User, user.referred_by_id) if user.referred_by_id else None
     funding = resolve_funding_board(db, user.referred_by_id)
@@ -211,11 +266,7 @@ def me(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db
         )
 
     return {
-        "user": {
-            **_user_payload(user),
-            # The invite link only works once this member has led a board
-            "invite_unlocked": _leads_a_board(db, user.id),
-        },
+        "user": user_data,
         "invited_by": {"full_name": inviter.full_name} if inviter else None,
         "funding_board": serialize_board(db, funding) if funding else None,
         # The Legend's M-Pesa number for the board this user funds
