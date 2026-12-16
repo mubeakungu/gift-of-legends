@@ -33,6 +33,19 @@ def find_active_board(db: Session, legend_id: str) -> Board | None:
     )
 
 
+def _leads_open_board_at_level(db: Session, user_id: str, level: int) -> bool:
+    """True if this member already leads an active board at this level."""
+    return db.scalar(
+        select(Board.id)
+        .where(
+            Board.legend_id == user_id,
+            Board.level == level,
+            Board.status.in_(ACTIVE_BOARD_STATUSES),
+        )
+        .limit(1)
+    ) is not None
+
+
 def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
     """Return the board a person funds when invited by `inviter_id`.
 
@@ -82,12 +95,21 @@ def serialize_board(db: Session, board: Board) -> dict:
 
 
 def confirm_gift(db: Session, *, gift_id: str) -> dict:
-    """Mark a pending deposit as confirmed and assign the next free board slot."""
+    """Confirm a pending deposit and assign the next free slot.
+
+    Slot 1: the depositor becomes Legend of a new board at the same level, and gets their invite link.
+    Slot 10: the board is full and waits for the Legend's upgrade or decline decision.
+    """
     gift = db.get(Gift, gift_id)
     if not gift:
         raise ValueError("Deposit not found")
     if gift.status == "CONFIRMED":
-        return {"already_processed": True, "slot_number": gift.slot_number, "board_full": False}
+        return {
+            "already_processed": True,
+            "slot_number": gift.slot_number,
+            "board_full": False,
+            "successor_board_id": None,
+        }
     if gift.status != "PENDING":
         raise ValueError(f"Deposit is {gift.status.lower()} and cannot be confirmed")
 
@@ -113,8 +135,18 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     if board_full:
         board.status = "AWAITING_UPGRADE_CHOICE"
 
+    successor_board_id = None
+    if next_slot == 1 and not _leads_open_board_at_level(db, gift.sender_id, board.level):
+        # The first gifter becomes Legend now, with their own board and invite link
+        successor_board_id = add_board(db, level=board.level, legend_id=gift.sender_id).id
+
     db.commit()
-    return {"already_processed": False, "slot_number": next_slot, "board_full": board_full}
+    return {
+        "already_processed": False,
+        "slot_number": next_slot,
+        "board_full": board_full,
+        "successor_board_id": successor_board_id,
+    }
 
 
 def resolve_legend_decision(
@@ -125,16 +157,6 @@ def resolve_legend_decision(
         raise PermissionError("Board not found or not owned by this Legend")
     if board.status != "AWAITING_UPGRADE_CHOICE":
         raise ValueError("Board has not reached 10 confirmed gifts yet")
-
-    first_invitee_id = db.scalar(
-        select(Gift.sender_id).where(
-            Gift.board_id == board.id,
-            Gift.status == "CONFIRMED",
-            Gift.slot_number == 1,
-        )
-    )
-    if not first_invitee_id:
-        raise ValueError("Slot #1 invitee not found to take over as Legend")
 
     legend = db.scalar(select(User).where(User.id == legend_id))
     if not legend:
@@ -147,9 +169,6 @@ def resolve_legend_decision(
     board.status = "COMPLETED"
     board.completed_at = datetime.now(timezone.utc)
 
-    # First invited person (slot #1) always becomes the new Legend at this level
-    successor = add_board(db, level=board.level, legend_id=first_invitee_id)
-
     if upgrade:
         legend.current_level = next_level
         upgraded = add_board(db, level=next_level, legend_id=legend.id)
@@ -158,15 +177,9 @@ def resolve_legend_decision(
             "outcome": "UPGRADED",
             "new_level": next_level,
             "upgraded_board_id": upgraded.id,
-            "successor_board_id": successor.id,
-            "new_legend_user_id": first_invitee_id,
         }
 
     # Declined upgrade -> Legend is removed from the platform
     legend.status = "REMOVED"
     db.commit()
-    return {
-        "outcome": "REMOVED",
-        "successor_board_id": successor.id,
-        "new_legend_user_id": first_invitee_id,
-    }
+    return {"outcome": "REMOVED"}
