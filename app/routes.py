@@ -60,16 +60,25 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     if db.scalar(select(User).where(User.phone == phone)):
         raise HTTPException(status_code=409, detail="Phone number already registered")
 
+    existing_users = db.scalar(select(func.count(User.id))) or 0
+    is_first_user = existing_users == 0
+    code = (req.referral_code or "").strip()
+
+    # Only the first user can join without an invite. Everyone after needs a valid invite link.
+    if not is_first_user and not code:
+        raise HTTPException(
+            status_code=400,
+            detail="An invite link is required to join Gift of Legends. Ask a member for their link.",
+        )
+
     inviter = None
-    if req.referral_code and req.referral_code.strip():
-        inviter = _active_user_by_code(db, req.referral_code)
+    if code:
+        inviter = _active_user_by_code(db, code)
         if not inviter:
             raise HTTPException(
                 status_code=400,
                 detail="This invite link is no longer valid. Ask your inviter for a new one.",
             )
-
-    existing_users = db.scalar(select(func.count(User.id))) or 0
 
     user = User(
         full_name=req.full_name.strip(),
@@ -82,7 +91,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     db.flush()
 
     # The very first user becomes the initial Level 1 Legend
-    if existing_users == 0:
+    if is_first_user:
         add_board(db, level=1, legend_id=user.id)
 
     db.commit()
