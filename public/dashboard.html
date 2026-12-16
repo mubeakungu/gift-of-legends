@@ -10,7 +10,26 @@
   <script src="/js/api.js"></script>
 </head>
 <body class="dash">
-<div id="root"><p class="container muted">Loading…</p></div>
+
+<header class="topbar">
+  <strong>Gift of Legends</strong>
+  <nav class="menu">
+    <a href="/invite">Invite page</a>
+    <a href="/dashboard#invited-by">Invited by</a>
+    <a href="/dashboard#gift-levels">Gift levels</a>
+    <a href="/dashboard#your-deposit">Your deposit</a>
+    <a href="/boards">Boards</a>
+    <a href="/confirm">Deposits to confirm</a>
+    <a href="/invitees">People you invited</a>
+    <a href="/academy">Academy</a>
+  </nav>
+  <span class="who"><button class="btn btn-ghost" onclick="GOL.logout()">Log out</button></span>
+</header>
+
+<main id="root" class="container">
+  <p class="muted">Loading…</p>
+</main>
+
 <script>
   const root = document.getElementById("root");
   const { esc, money, fmtDate } = GOL;
@@ -24,7 +43,7 @@
       ? "Share your link with the people you want to bring in."
       : "Your invite link unlocks when you become a Legend.";
     return `
-      <section class="card">
+      <section class="card" id="invite-link-card">
         <h2>Your invite link</h2>
         <p class="muted">${status}</p>
         <p class="muted">Invited so far: <strong>${d.invitees.length}</strong></p>
@@ -34,7 +53,7 @@
 
   function invitedBySection(d) {
     return `
-      <section class="card">
+      <section class="card" id="invited-by">
         <h2>Invited by</h2>
         <p>${d.invited_by ? esc(d.invited_by.full_name) : "Nobody yet. Register through an invite link to be attached to an inviter."}</p>
       </section>`;
@@ -57,7 +76,7 @@
         </div>`;
     }).join("");
     return `
-      <section class="card">
+      <section class="card" id="gift-levels">
         <h2>Gift levels</h2>
         <p class="muted">Open levels show the boards running at that level.</p>
         <div class="gift-levels-grid">${cards}</div>
@@ -67,14 +86,14 @@
   function depositSection(d) {
     if (!d.invited_by) {
       return `
-        <section class="card">
+        <section class="card" id="your-deposit">
           <h2>Your deposit</h2>
           <p class="muted">You are not attached to an inviter yet. Ask someone for their invite link to start depositing.</p>
         </section>`;
     }
     if (!d.funding_board) {
       return `
-        <section class="card">
+        <section class="card" id="your-deposit">
           <h2>Your deposit</h2>
           <p class="alert alert-info">The board linked to your inviter is not accepting deposits right now.</p>
         </section>`;
@@ -85,7 +104,7 @@
     if (d.deposit?.status === "CONFIRMED") status = `<span class="badge badge-ok">Deposit confirmed · slot ${d.deposit.slot_number}</span>`;
     else if (d.deposit?.status === "PENDING") status = `<span class="badge">Deposit recorded · awaiting confirmation</span>`;
     return `
-      <section class="card">
+      <section class="card" id="your-deposit">
         <h2>Your deposit</h2>
         <p class="legend-number">Legend #${b.legend_number}</p>
         <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
@@ -119,7 +138,7 @@
         <h2>Your board · Legend #${b.legend_number}</h2>
         <p class="muted">${esc(b.level_name)} · Level ${b.level} · ${money(b.gift_amount_kes)} per deposit · ${b.confirmed_count} of ${b.required} filled</p>
         <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
-        <a class="open-link" href="/boards?board=${esc(b.id)}">View this board →</a>
+        <div class="actions"><a class="btn btn-ghost btn-sm" href="/boards?board=${esc(b.id)}">View this board</a></div>
         ${decision}
       </section>`;
   }
@@ -132,19 +151,10 @@
       </section>`;
   }
 
-  function boardsSection() {
-    return `
-      <section class="card">
-        <h2>Boards</h2>
-        <p class="muted">See every board at each open level, with its ten slots.</p>
-        <a class="btn btn-primary" href="/boards">Open boards</a>
-      </section>`;
-  }
-
   function inviteesSection(d) {
     const paid = d.invitees.filter((i) => i.has_deposited).length;
     return `
-      <section class="card">
+      <section class="card" id="invitees">
         <h2>People you invited</h2>
         <p class="muted">${d.invitees.length} joined · ${paid} deposited</p>
         <a class="open-link" href="/invitees">View everyone you invited →</a>
@@ -170,37 +180,22 @@
   function render(d, levels) {
     const u = d.user;
     root.innerHTML = `
-      <header class="topbar">
-        <strong>Gift of Legends</strong>
-        <span>
-          <a href="/academy">Academy</a>
-          <span class="muted">${esc(u.full_name)}</span>
-          <button class="btn btn-ghost" id="logout">Log out</button>
-        </span>
-      </header>
-      <main class="container">
-        ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
-        <div class="grid">
-          ${inviteSection(d)}
-          ${invitedBySection(d)}
-        </div>
-        ${giftLevelsSection(levels, u.current_level)}
-        ${depositSection(d)}
-        ${myBoardSection(d)}
-        ${confirmSection()}
-        <div class="grid">
-          ${boardsSection()}
-          ${inviteesSection(d)}
-        </div>
-      </main>`;
-
-    document.getElementById("logout").onclick = GOL.logout;
+      ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
+      <div class="grid">
+        ${inviteSection(d)}
+        ${invitedBySection(d)}
+      </div>
+      ${giftLevelsSection(levels, u.current_level)}
+      ${depositSection(d)}
+      ${myBoardSection(d)}
+      ${d.my_board ? confirmSection() : ""}
+      ${inviteesSection(d)}`;
 
     root.querySelectorAll("[data-decide]").forEach((button) => {
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
     });
 
-    loadPendingSummary();
+    if (d.my_board) loadPendingSummary();
   }
 
   async function decide(boardId, upgrade) {
@@ -224,7 +219,7 @@
       levels.forEach((l) => (LEVEL_NAMES[l.level] = l.name));
       render(data, levels);
     } catch (error) {
-      root.innerHTML = `<p class="container alert alert-error">${esc(error.message)}</p>`;
+      root.innerHTML = `<p class="alert alert-error">${esc(error.message)}</p>`;
     }
   })();
 </script>
