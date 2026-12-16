@@ -7,14 +7,130 @@
   <title>Create account · Gift of Legends</title>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/api.js"></script>
+  <style>
+    body {
+      background:
+        radial-gradient(1000px 500px at 85% -10%, rgba(224, 165, 38, 0.16), transparent 60%),
+        radial-gradient(900px 500px at -10% 10%, rgba(15, 123, 79, 0.14), transparent 60%),
+        var(--bg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      background: linear-gradient(90deg, var(--green-dark), var(--green));
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(10, 92, 58, 0.25);
+    }
+    .brand { font-weight: 800; letter-spacing: 0.02em; font-size: 1.05rem; color: #fff; text-decoration: none; }
+    .brand span { color: var(--gold); }
+    .site-header a { color: #fff; font-weight: 600; text-decoration: none; opacity: 0.92; }
+    .site-header a:hover { opacity: 1; text-decoration: underline; }
+
+    .auth-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+    .register-card {
+      width: 100%;
+      max-width: 440px;
+      background: #fff;
+      border-radius: 22px;
+      border: none;
+      border-top: 6px solid var(--gold);
+      padding: 32px 28px 28px;
+      box-shadow: 0 18px 44px rgba(20, 40, 30, 0.12);
+      margin: 0;
+    }
+    .register-card .eyebrow {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #e7f6ee;
+      color: var(--green-dark);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .register-card h1 { color: var(--green-dark); font-size: 1.8rem; margin-bottom: 6px; }
+    .register-card .lede { margin: 0 0 14px; color: var(--muted); }
+    .register-card label { margin: 14px 0 0; color: var(--text); }
+    .register-card input {
+      border-radius: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      background: #f8fbf9;
+    }
+    .register-card input:focus {
+      outline: none;
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(15, 123, 79, 0.18);
+    }
+    .register-card .alert { border-radius: 12px; }
+    .register-card .btn-submit {
+      margin-top: 22px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--green), #13996a);
+      box-shadow: 0 6px 16px rgba(15, 123, 79, 0.28);
+      font-size: 1.02rem;
+    }
+    .register-card .btn-submit:hover:not(:disabled) {
+      background: linear-gradient(135deg, var(--green-dark), var(--green));
+    }
+    .invite-box {
+      margin: 0 0 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #e7f6ee;
+      color: var(--green-dark);
+      font-size: 0.92rem;
+      border-left: 4px solid var(--green);
+    }
+    .invite-box.alert-error {
+      background: #fdecea;
+      color: var(--red);
+      border-left-color: var(--red);
+    }
+    .login-line { margin: 22px 0 0; text-align: center; color: var(--muted); font-size: 0.95rem; }
+    .login-line a { color: var(--green); font-weight: 600; }
+    .site-footer {
+      text-align: center;
+      padding: 0 16px 28px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .site-footer a { color: var(--green); font-weight: 600; }
+  </style>
 </head>
 <body>
-<div class="auth-page">
-  <main class="card auth-card">
+
+<header class="site-header">
+  <a class="brand" href="/">Gift of <span>Legends</span></a>
+  <nav><a href="/academy">Academy</a></nav>
+</header>
+
+<div class="auth-stage">
+  <main class="card register-card">
+    <span class="eyebrow">Join</span>
     <h1>Create your account</h1>
-    <p class="muted">Join through an invite link so your deposits are attributed to the person who invited you.</p>
-    <div id="invite-box" class="alert alert-info" hidden></div>
+    <p class="lede">Join through an invite link so your deposits are attributed to the person who invited you.</p>
+
+    <div id="invite-box" class="invite-box" hidden></div>
     <div id="msg" class="alert alert-error" hidden></div>
+
     <form id="register-form" novalidate>
       <label>Full name
         <input name="full_name" autocomplete="name" minlength="2" maxlength="120" required>
@@ -28,11 +144,17 @@
       <label>Confirm password
         <input name="confirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
       </label>
-      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      <button type="submit" class="btn btn-primary btn-block btn-submit">Create account</button>
     </form>
-    <p class="muted center">Already registered? <a href="/login">Log in</a></p>
+
+    <p class="login-line">Already registered? <a href="/login">Log in</a></p>
   </main>
 </div>
+
+<footer class="site-footer">
+  <a href="/academy">Read the Academy</a>
+</footer>
+
 <script>
   if (GOL.getToken()) location.replace("/dashboard");
 
@@ -51,7 +173,7 @@
         inviteBox.innerHTML = `You were invited by <strong>${GOL.esc(data.inviter_name)}</strong>. Your deposits will go to their invitation board.`;
       })
       .catch(() => {
-        inviteBox.className = "alert alert-error";
+        inviteBox.className = "invite-box alert-error";
         inviteBox.textContent = "This invite link is no longer valid. Ask your inviter for a new one.";
         submitButton.disabled = true;
       });
