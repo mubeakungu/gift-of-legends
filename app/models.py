@@ -30,7 +30,7 @@ class User(Base):
     referred_by_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("users.id"), nullable=True, index=True
     )
-    # When the current invite link stops working. Set when a Legend generates a link.
+    # When the current invite link stops working. Set when a member generates a link.
     invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(
         Enum("ACTIVE", "REMOVED", name="user_status"), default="ACTIVE", nullable=False
@@ -61,6 +61,8 @@ class Board(Base):
         nullable=False,
     )
     legend_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False)
+    # The board that takes over deposits once this one is full. Set when it fills.
+    successor_board_id: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
