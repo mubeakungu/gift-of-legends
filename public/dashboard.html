@@ -33,7 +33,7 @@
 
 <script>
   const root = document.getElementById("root");
-  const { esc } = GOL;
+  const { esc, money, fmtDate } = GOL;
 
   function expiryTime(iso) {
     return new Date(iso).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" });
@@ -66,7 +66,7 @@
       return `
         <section class="card">
           <h2>Your invite link</h2>
-          <p class="muted">You are a Legend. Generate your invite link to start sharing it. Each link works for a limited time, and you can generate a new one whenever you need.</p>
+          <p class="muted">Generate your invite link to start sharing it. Each link works for a limited time, and you can generate a new one whenever you need.</p>
           <div class="actions">
             <button class="btn btn-primary" id="regen">Generate invite link</button>
           </div>
@@ -78,9 +78,45 @@
       <section class="card">
         <h2>Your invite link</h2>
         <div class="invite-locked">
-          Your invite link unlocks when you become a Legend. Once your first board is open, you can share it from this page.
+          Your account is no longer active, so you cannot generate an invite link.
         </div>
         ${count}
+      </section>`;
+  }
+
+  // The Legend this member funds. Switches to the next Legend when the current board fills.
+  function legendCard(d) {
+    if (!d.invited_by) {
+      return `
+        <section class="card" id="legend-card">
+          <h2>Your Legend</h2>
+          <p class="muted">You are not attached to an inviter yet. Ask someone for their invite link to start depositing.</p>
+        </section>`;
+    }
+    if (!d.funding_board) {
+      return `
+        <section class="card" id="legend-card">
+          <h2>Your Legend</h2>
+          <p class="alert alert-info">Your Legend is not accepting deposits right now. This card updates when a Legend is open for you.</p>
+        </section>`;
+    }
+
+    const b = d.funding_board;
+    const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
+    let status = "";
+    if (d.deposit?.status === "CONFIRMED") status = `<span class="badge badge-ok">Deposit confirmed · slot ${d.deposit.slot_number}</span>`;
+    else if (d.deposit?.status === "PENDING") status = `<span class="badge">Deposit recorded · awaiting confirmation</span>`;
+
+    return `
+      <section class="card" id="legend-card">
+        <h2>Your Legend</h2>
+        <p class="legend-number">Legend #${b.legend_number}</p>
+        <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+        <p class="amount">${money(b.gift_amount_kes)}</p>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
+        ${status}
+        <div class="actions"><a class="btn btn-primary" href="/deposit">Go to deposit</a></div>
       </section>`;
   }
 
@@ -89,13 +125,7 @@
     if (el) GOL.showMessage(el, text, kind);
   }
 
-  function render(d) {
-    const u = d.user;
-    root.innerHTML = `
-      ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
-      <div id="notice" class="alert" hidden></div>
-      ${inviteCard(d)}`;
-
+  function bind() {
     const copy = document.getElementById("copy-link");
     if (copy) {
       copy.onclick = async () => {
@@ -125,10 +155,35 @@
     }
   }
 
+  function render(d) {
+    const u = d.user;
+    root.innerHTML = `
+      ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
+      <div id="notice" class="alert" hidden></div>
+      <div class="grid">
+        ${inviteCard(d)}
+      </div>
+      ${legendCard(d)}`;
+    bind();
+  }
+
+  // Refresh only the Legend card, so the switch to the next Legend shows without a reload.
+  async function refreshLegend() {
+    try {
+      const d = await GOL.api("/me");
+      const el = document.getElementById("legend-card");
+      if (el) el.outerHTML = legendCard(d);
+    } catch {
+      // Keep the last shown card if the refresh fails
+    }
+  }
+
   (async () => {
     try {
       const d = await GOL.loadSession();
-      if (d) render(d);
+      if (!d) return;
+      render(d);
+      setInterval(refreshLegend, 30000);
     } catch (error) {
       root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
     }
