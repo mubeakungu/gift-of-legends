@@ -40,33 +40,58 @@
       padding: 14px;
       margin-top: 12px;
     }
-    .board-head { margin-bottom: 8px; }
-    .slot-grid {
-      display: grid;
-      grid-template-columns: repeat(10, 1fr);
-      gap: 6px;
-      margin: 10px 0;
-    }
-    .slot {
+    .board-head { margin-bottom: 4px; }
+
+    /* Ten slots in a ring around the Legend */
+    .ring {
+      position: relative;
+      width: 100%;
+      max-width: 340px;
       aspect-ratio: 1;
+      margin: 12px auto;
+    }
+    .ring-center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--green-dark), var(--green));
+      border: 3px solid var(--gold);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      line-height: 1.2;
+      text-align: center;
+    }
+    .ring-center .legend-initials { font-size: 1.2rem; font-weight: 800; }
+    .ring-slot {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
       border-radius: 50%;
       border: 2px solid var(--border);
       background: #fff;
+      color: var(--muted);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 0.8rem;
-      color: var(--muted);
+      font-weight: 700;
     }
-    .slot.filled {
+    .ring-slot.filled {
       background: linear-gradient(135deg, var(--green), var(--gold));
       border-color: transparent;
       color: #fff;
-      font-weight: 700;
     }
-    @media (max-width: 560px) {
-      .slot-grid { grid-template-columns: repeat(5, 1fr); }
-    }
+    .board-summary { font-size: 0.85rem; text-align: center; }
   </style>
 </head>
 <body>
@@ -86,6 +111,16 @@
   // Every board from /api/boards/overview, and the level the user picked to view.
   let ALL_BOARDS = [];
   let selectedLevel = null;
+
+  function initials(name) {
+    return String(name || "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word[0] || "")
+      .join("")
+      .toUpperCase();
+  }
 
   function giftLevelsSection(levels, currentLevel) {
     const cards = levels.map((l) => {
@@ -206,17 +241,33 @@
     }
   }
 
-  // One board as a row of ten slots. Filled slots show the depositor's name on hover.
-  function boardSlots(b) {
+  // One board as a ring: the Legend in the centre, ten slots around it.
+  function boardRing(b) {
     const bySlot = {};
     b.slots.forEach((s) => (bySlot[s.slot_number] = s));
-    let cells = "";
-    for (let i = 1; i <= b.required; i++) {
-      const s = bySlot[i];
-      cells += s
-        ? `<div class="slot filled" title="${esc(s.sender_name)}">${i}</div>`
-        : `<div class="slot">${i}</div>`;
+
+    let items = "";
+    for (let i = 0; i < b.required; i++) {
+      const angle = ((-90 + i * (360 / b.required)) * Math.PI) / 180;
+      const x = 50 + 40 * Math.cos(angle);
+      const y = 50 + 40 * Math.sin(angle);
+      const s = bySlot[i + 1];
+      items += s
+        ? `<div class="ring-slot filled" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: ${esc(s.sender_name)}">${esc(initials(s.sender_name))}</div>`
+        : `<div class="ring-slot" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: open">${i + 1}</div>`;
     }
+
+    return `
+      <div class="ring">
+        <div class="ring-center">
+          <span>Legend #${b.legend_number}</span>
+          <span class="legend-initials">${esc(initials(b.legend_name))}</span>
+        </div>
+        ${items}
+      </div>`;
+  }
+
+  function boardCard(b) {
     const names = b.slots.length
       ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
       : "No confirmed deposits yet.";
@@ -224,10 +275,10 @@
       <div class="board-box">
         <div class="board-head">
           <strong>Legend #${b.legend_number}</strong>
-          <span class="muted">led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
+          <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
         </div>
-        <div class="slot-grid">${cells}</div>
-        <div class="muted" style="font-size:0.85rem">${names}</div>
+        ${boardRing(b)}
+        <div class="board-summary muted">${names}</div>
       </div>`;
   }
 
@@ -246,7 +297,7 @@
     }
     el.innerHTML = `
       <h3>${esc(name)} · ${money(boards[0].gift_amount_kes)} per deposit</h3>
-      ${boards.map(boardSlots).join("")}`;
+      ${boards.map(boardCard).join("")}`;
   }
 
   async function loadBoards() {
@@ -282,7 +333,11 @@
     root.innerHTML = `
       <header class="topbar">
         <strong>Gift of Legends</strong>
-        <span><span class="muted">${esc(u.full_name)}</span> <button class="btn btn-ghost" id="logout">Log out</button></span>
+        <span>
+          <a href="/academy">Academy</a>
+          <span class="muted">${esc(u.full_name)}</span>
+          <button class="btn btn-ghost" id="logout">Log out</button>
+        </span>
       </header>
       <main class="container">
         ${u.status === "REMOVED" ? `<div class="alert alert-error">Your account has been removed from Gift of Legends.</div>` : ""}
