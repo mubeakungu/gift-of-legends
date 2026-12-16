@@ -33,17 +33,15 @@
 
 <script>
   const root = document.getElementById("root");
-  const { esc, money, fmtDate } = GOL;
+  const { esc, money } = GOL;
 
   function renderDeposit(d) {
     const b = d.funding_board;
     const phone = d.funding_legend_phone;
     const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
-    const slots = b.slots.length
-      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
-      : `<tr><td colspan="3" class="muted">No deposits yet. Be the first.</td></tr>`;
     const open = b.status === "OPEN";
     const alreadyPaid = d.deposit?.status === "CONFIRMED";
+    const pending = d.deposit?.status === "PENDING";
 
     const phoneBlock = phone
       ? `<section class="card center">
@@ -72,14 +70,9 @@
         ${!open ? `<p class="alert alert-info">This board is not accepting deposits right now.</p>` : ""}
         ${alreadyPaid ? `<p class="alert alert-ok">Your deposit to this board is confirmed (slot ${d.deposit.slot_number}).</p>` : ""}
         <p class="muted">Tap below to record your deposit of <strong>${money(b.gift_amount_kes)}</strong>. Your Legend will confirm it once the payment is received, and your slot will update on the dashboard.</p>
-        <button class="btn btn-primary btn-block" id="pay" ${!open || alreadyPaid || d.deposit?.status === "PENDING" ? "disabled" : ""}>
+        <button class="btn btn-primary btn-block" id="pay" ${!open || alreadyPaid || pending ? "disabled" : ""}>
           Record my deposit
         </button>
-      </section>
-
-      <section class="card">
-        <h2>Board slots</h2>
-        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
       </section>`;
 
     if (phone) {
@@ -96,7 +89,7 @@
     }
 
     const msg = document.getElementById("msg");
-    if (d.deposit?.status === "PENDING") {
+    if (pending) {
       GOL.showMessage(msg, "Your deposit is recorded and waiting for confirmation.", "info");
     }
     document.getElementById("pay").onclick = async (event) => {
