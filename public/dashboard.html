@@ -20,6 +20,7 @@
       padding: 14px 10px;
       text-align: center;
       border-top: 6px solid var(--accent, #8a8a8a);
+      transition: box-shadow 0.15s ease;
     }
     .gift-card.tier-1 { --accent: #a0522d; }
     .gift-card.tier-2 { --accent: #9aa3ad; }
@@ -27,8 +28,45 @@
     .gift-card.tier-4 { --accent: #6a4c93; }
     .gift-card h4 { margin: 0; font-size: 1.15rem; color: #0b2e4a; }
     .gift-card .value { margin: 6px 0 4px; font-weight: 700; color: #0b2e4a; }
-    .gift-card .level-tag { font-size: 0.85rem; color: #555; }
-    .gift-card.mine { box-shadow: 0 0 0 2px #0b2e4a; }
+    .gift-card .level-tag { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .gift-card.mine { box-shadow: 0 0 0 2px var(--green); }
+    .gift-card.selected { box-shadow: 0 0 0 3px var(--gold); }
+    .gift-card.locked { opacity: 0.6; }
+    .btn-sm { padding: 6px 12px; font-size: 0.9rem; }
+
+    .board-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 12px;
+    }
+    .board-head { margin-bottom: 8px; }
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .slot {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .slot.filled {
+      background: linear-gradient(135deg, var(--green), var(--gold));
+      border-color: transparent;
+      color: #fff;
+      font-weight: 700;
+    }
+    @media (max-width: 560px) {
+      .slot-grid { grid-template-columns: repeat(5, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -45,16 +83,30 @@
     COMPLETED: "Completed",
   };
 
+  // Every board from /api/boards/overview, and the level the user picked to view.
+  let ALL_BOARDS = [];
+  let selectedLevel = null;
+
   function giftLevelsSection(levels, currentLevel) {
-    const cards = levels.map((l) => `
-      <div class="gift-card tier-${l.level} ${l.level === currentLevel ? "mine" : ""}">
-        <h4>${esc(l.name)}</h4>
-        <div class="value">${money(l.gift_amount_kes)}</div>
-        <div class="level-tag">Level ${l.level} · per deposit</div>
-      </div>`).join("");
+    const cards = levels.map((l) => {
+      const locked = l.level > currentLevel;
+      const yours = l.level === currentLevel;
+      const tag = yours ? "Your level" : locked ? "Locked" : "Open";
+      const button = locked
+        ? `<button class="btn btn-ghost btn-sm" disabled>Locked</button>`
+        : `<button class="btn btn-primary btn-sm" data-view="${l.level}">View boards</button>`;
+      return `
+        <div class="gift-card tier-${l.level} ${locked ? "locked" : ""} ${yours ? "mine" : ""}">
+          <h4>${esc(l.name)}</h4>
+          <div class="value">${money(l.gift_amount_kes)}</div>
+          <div class="level-tag">${tag} · Level ${l.level}</div>
+          ${button}
+        </div>`;
+    }).join("");
     return `
       <section class="card">
         <h2>Gift levels</h2>
+        <p class="muted">Open levels show the boards running at that level.</p>
         <div class="gift-levels-grid">${cards}</div>
       </section>`;
   }
@@ -107,7 +159,7 @@
       </section>`;
   }
 
-  // Deposits waiting for this user (as Legend) to confirm. Filled in after the page loads.
+  // Deposits waiting for this user (as Legend) to confirm.
   function renderPending(deposits) {
     const el = document.getElementById("pending");
     if (!deposits.length) {
@@ -154,47 +206,57 @@
     }
   }
 
-  function boardCard(b) {
-    const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
-    const slots = b.slots.length
-      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
-      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
+  // One board as a row of ten slots. Filled slots show the depositor's name on hover.
+  function boardSlots(b) {
+    const bySlot = {};
+    b.slots.forEach((s) => (bySlot[s.slot_number] = s));
+    let cells = "";
+    for (let i = 1; i <= b.required; i++) {
+      const s = bySlot[i];
+      cells += s
+        ? `<div class="slot filled" title="${esc(s.sender_name)}">${i}</div>`
+        : `<div class="slot">${i}</div>`;
+    }
+    const names = b.slots.length
+      ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
+      : "No confirmed deposits yet.";
     return `
-      <div class="card">
-        <h3>Legend #${b.legend_number} · led by ${esc(b.legend_name)}</h3>
-        <p class="muted">${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required} deposits</p>
-        <div class="progress"><div style="width:${pct}%"></div></div>
-        <table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slots}</tbody></table>
+      <div class="board-box">
+        <div class="board-head">
+          <strong>Legend #${b.legend_number}</strong>
+          <span class="muted">led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
+        </div>
+        <div class="slot-grid">${cells}</div>
+        <div class="muted" style="font-size:0.85rem">${names}</div>
       </div>`;
   }
 
-  function renderLevels(boards) {
-    const el = document.getElementById("levels");
-    if (!boards.length) {
-      el.innerHTML = `<h2>All levels</h2><p class="muted">No boards yet.</p>`;
+  function renderBoardPanel() {
+    const el = document.getElementById("board-panel");
+    if (!el) return;
+    if (!selectedLevel) {
+      el.innerHTML = `<p class="muted">Choose an open level above to see its boards.</p>`;
       return;
     }
-    const byLevel = {};
-    boards.forEach((b) => {
-      if (!byLevel[b.level]) byLevel[b.level] = [];
-      byLevel[b.level].push(b);
-    });
-    const levels = Object.keys(byLevel).map(Number).sort((a, b) => a - b);
-    el.innerHTML = `<h2>All levels</h2>` + levels.map((level) => {
-      const list = byLevel[level];
-      return `
-        <h3>${esc(LEVEL_NAMES[level] || `Level ${level}`)} · ${money(list[0].gift_amount_kes)} per deposit</h3>
-        ${list.map(boardCard).join("")}`;
-    }).join("");
+    const name = LEVEL_NAMES[selectedLevel] || `Level ${selectedLevel}`;
+    const boards = ALL_BOARDS.filter((b) => b.level === selectedLevel);
+    if (!boards.length) {
+      el.innerHTML = `<h3>${esc(name)}</h3><p class="muted">No boards at this level yet.</p>`;
+      return;
+    }
+    el.innerHTML = `
+      <h3>${esc(name)} · ${money(boards[0].gift_amount_kes)} per deposit</h3>
+      ${boards.map(boardSlots).join("")}`;
   }
 
-  async function loadLevels() {
-    const el = document.getElementById("levels");
+  async function loadBoards() {
+    const el = document.getElementById("board-panel");
     try {
       const data = await GOL.api("/boards/overview");
-      renderLevels(data.boards);
+      ALL_BOARDS = data.boards;
+      renderBoardPanel();
     } catch (error) {
-      el.innerHTML = `<h2>All levels</h2><p class="alert alert-error">${esc(error.message)}</p>`;
+      el.innerHTML = `<p class="alert alert-error">${esc(error.message)}</p>`;
     }
   }
 
@@ -247,7 +309,10 @@
         </section>
         ${myBoardSection(d)}
         <section class="card" id="pending"><h2>Deposits to confirm</h2><p class="muted">Loading…</p></section>
-        <section class="card" id="levels"><h2>All levels</h2><p class="muted">Loading…</p></section>
+        <section class="card" id="levels">
+          <h2>Boards</h2>
+          <div id="board-panel"><p class="muted">Loading…</p></div>
+        </section>
         ${inviteesSection(d)}
       </main>`;
 
@@ -268,8 +333,17 @@
       button.onclick = () => decide(d.my_board.id, button.dataset.decide === "true");
     });
 
+    root.querySelectorAll("[data-view]").forEach((button) => {
+      button.onclick = () => {
+        selectedLevel = Number(button.dataset.view);
+        root.querySelectorAll(".gift-card").forEach((c) => c.classList.remove("selected"));
+        button.closest(".gift-card").classList.add("selected");
+        renderBoardPanel();
+      };
+    });
+
     loadPending();
-    loadLevels();
+    loadBoards();
   }
 
   function showNotice(text, kind = "error") {
