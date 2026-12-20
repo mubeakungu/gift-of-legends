@@ -86,8 +86,7 @@ def _invite_line(db: Session) -> list[str]:
     line: list[str] = []
     sources: list[str] = []
 
-    first = _children(db, root, seen)
-    for uid in first:
+    for uid in _children(db, root, seen):
         seen.add(uid)
         line.append(uid)
         sources.append(uid)
@@ -118,33 +117,35 @@ def _next_in_line(db: Session) -> str | None:
     return None
 
 
-def _set_successor(db: Session, board: Board) -> str | None:
-    """Give a finished board its successor, but only if no other board is active at that level."""
-    if board.successor_board_id:
-        return board.successor_board_id
-    if _level_has_active_board(db, board.level):
-        return None  # another board at this level is still running; wait for it
-    candidate = _next_in_line(db)
-    if not candidate:
-        return None
-    successor = add_board(db, level=board.level, legend_id=candidate)
-    board.successor_board_id = successor.id
-    return successor.id
+def _fill_free_levels(db: Session) -> None:
+    """For every level with no active board, start the next person in line at that level.
 
-
-def _retry_stuck_successors(db: Session) -> None:
-    """Completed boards still without a successor get another try after each confirmation.
-
-    Stops as soon as one successor is opened at a level, because _set_successor refuses
-    to open a second board while one is active.
+    Flushes first so status changes made earlier in this transaction are visible to the checks.
     """
-    stuck = db.scalars(
-        select(Board)
-        .where(Board.status == "COMPLETED", Board.successor_board_id.is_(None))
-        .order_by(Board.completed_at.asc(), Board.legend_number.asc())
-    ).all()
-    for board in stuck:
-        _set_successor(db, board)
+    db.flush()
+
+    for level in sorted(LEVELS):
+        if _level_has_active_board(db, level):
+            continue
+
+        waiting = db.scalars(
+            select(Board)
+            .where(
+                Board.level == level,
+                Board.status == "COMPLETED",
+                Board.successor_board_id.is_(None),
+            )
+            .order_by(Board.completed_at.asc(), Board.legend_number.asc())
+        ).all()
+        if not waiting:
+            continue
+
+        candidate = _next_in_line(db)
+        if not candidate:
+            return  # nobody is ready in line yet; try again on the next event
+
+        new_board = add_board(db, level=level, legend_id=candidate)
+        waiting[0].successor_board_id = new_board.id
 
 
 def _current_open_board(db: Session, board: Board) -> Board | None:
@@ -261,7 +262,7 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     if board_full:
         board.status = "AWAITING_UPGRADE_CHOICE"
 
-    _retry_stuck_successors(db)
+    _fill_free_levels(db)
 
     db.commit()
     return {
@@ -292,21 +293,53 @@ def resolve_legend_decision(
     board.status = "COMPLETED"
     board.completed_at = datetime.now(timezone.utc)
 
+    upgraded_id = None
     if upgrade:
         legend.current_level = next_level
         upgraded = add_board(db, level=next_level, legend_id=legend.id)
-        # The original level is now free, so the next person in line takes it
-        successor_id = _set_successor(db, board)
-        db.commit()
-        return {
-            "outcome": "UPGRADED",
-            "new_level": next_level,
-            "upgraded_board_id": upgraded.id,
-            "successor_board_id": successor_id,
-        }
+        upgraded_id = upgraded.id
+    else:
+        legend.status = "REMOVED"
 
-    # Declined upgrade -> Legend is removed from the platform
-    legend.status = "REMOVED"
-    successor_id = _set_successor(db, board)
+    # Flush the COMPLETED status before checking which levels are free
+    db.flush()
+    _fill_free_levels(db)
     db.commit()
-    return {"outcome": "REMOVED", "successor_board_id": successor_id}
+
+    return {
+        "outcome": "UPGRADED" if upgrade else "REMOVED",
+        "new_level": next_level if upgrade else None,
+        "upgraded_board_id": upgraded_id,
+        "successor_board_id": board.successor_board_id,
+    }
+
+
+def explain_handover(db: Session) -> dict:
+    """Diagnostic: shows why a level is or isn't handing over to the next Legend."""
+    levels = {}
+    for level in sorted(LEVELS):
+        levels[level] = {
+            "active_boards": [
+                {"id": b.id, "status": b.status, "legend_id": b.legend_id}
+                for b in db.scalars(
+                    select(Board).where(
+                        Board.level == level, Board.status.in_(ACTIVE_BOARD_STATUSES)
+                    )
+                ).all()
+            ],
+            "completed_waiting_for_successor": [
+                b.id
+                for b in db.scalars(
+                    select(Board).where(
+                        Board.level == level,
+                        Board.status == "COMPLETED",
+                        Board.successor_board_id.is_(None),
+                    )
+                ).all()
+            ],
+        }
+    return {
+        "levels": levels,
+        "invite_line": _invite_line(db),
+        "next_in_line": _next_in_line(db),
+    }
