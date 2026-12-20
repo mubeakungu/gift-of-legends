@@ -6,9 +6,6 @@ from app.models import Board, Gift, User
 
 ACTIVE_BOARD_STATUSES = ("OPEN", "AWAITING_UPGRADE_CHOICE")
 
-# The first Legend's first invitees take the first places in line, one per full board.
-ROOT_LINE_SIZE = REQUIRED_GIFTS_PER_BOARD
-
 
 def next_legend_number(db: Session) -> int:
     return (db.scalar(select(func.max(Board.legend_number))) or 0) + 1
@@ -34,6 +31,15 @@ def find_active_board(db: Session, legend_id: str) -> Board | None:
         .where(Board.legend_id == legend_id, Board.status.in_(ACTIVE_BOARD_STATUSES))
         .order_by(Board.level.desc())
     )
+
+
+def _level_has_active_board(db: Session, level: int) -> bool:
+    """True if any board at this level is still taking deposits or waiting for a Legend's decision."""
+    return db.scalar(
+        select(Board.id)
+        .where(Board.level == level, Board.status.in_(ACTIVE_BOARD_STATUSES))
+        .limit(1)
+    ) is not None
 
 
 def _latest_board_led(db: Session, legend_id: str) -> Board | None:
@@ -67,21 +73,25 @@ def _children(db: Session, user_id: str, seen: set[str]) -> list[str]:
 
 
 def _invite_line(db: Session) -> list[str]:
-    """The order in which members become Legends.
+    """The order in which members become Legends, one at a time.
 
-    Legend #1's first invitees come first. After those, the invitees of the first of them follow,
-    then the invitees of the second, and so on.
+    The first Legend's direct invitees come first, in the order they joined, with no limit.
+    After them, the invitees of each of those people follow, in the same order.
     """
     root = _root_legend_id(db)
     if not root:
         return []
 
     seen = {root}
-    first = _children(db, root, seen)[:ROOT_LINE_SIZE]
-    seen.update(first)
+    line: list[str] = []
+    sources: list[str] = []
 
-    line = list(first)
-    sources = list(first)
+    first = _children(db, root, seen)
+    for uid in first:
+        seen.add(uid)
+        line.append(uid)
+        sources.append(uid)
+
     i = 0
     while i < len(sources):
         for child in _children(db, sources[i], seen):
@@ -109,7 +119,11 @@ def _next_in_line(db: Session) -> str | None:
 
 
 def _set_successor(db: Session, board: Board) -> str | None:
-    """Give a full board its successor: the next person in line becomes Legend at the same level."""
+    """Give a finished board its successor, but only if no other board is active at that level."""
+    if board.successor_board_id:
+        return board.successor_board_id
+    if _level_has_active_board(db, board.level):
+        return None  # another board at this level is still running; wait for it
     candidate = _next_in_line(db)
     if not candidate:
         return None
@@ -119,12 +133,15 @@ def _set_successor(db: Session, board: Board) -> str | None:
 
 
 def _retry_stuck_successors(db: Session) -> None:
-    """Full boards that found nobody in line to take over get another try after each confirmation."""
+    """Completed boards still without a successor get another try after each confirmation.
+
+    Stops as soon as one successor is opened at a level, because _set_successor refuses
+    to open a second board while one is active.
+    """
     stuck = db.scalars(
-        select(Board).where(
-            Board.status == "AWAITING_UPGRADE_CHOICE",
-            Board.successor_board_id.is_(None),
-        )
+        select(Board)
+        .where(Board.status == "COMPLETED", Board.successor_board_id.is_(None))
+        .order_by(Board.completed_at.asc(), Board.legend_number.asc())
     ).all()
     for board in stuck:
         _set_successor(db, board)
@@ -151,8 +168,9 @@ def _current_open_board(db: Session, board: Board) -> Board | None:
 def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
     """Return the open board a person funds when invited by `inviter_id`.
 
-    The search walks up the invite chain to the nearest Legend. If that Legend's board is full,
-    or the Legend declined and was removed, the deposit follows the board's successor.
+    The search walks up the invite chain to the nearest Legend. If that Legend's board is full
+    and awaiting a decision, or the Legend declined and was removed, the deposit follows the
+    board's successor once one has been chosen.
     """
     seen: set[str] = set()
     current_id = inviter_id
@@ -205,8 +223,8 @@ def serialize_board(db: Session, board: Board) -> dict:
 def confirm_gift(db: Session, *, gift_id: str) -> dict:
     """Confirm a pending deposit and assign the next free slot.
 
-    When slot 10 is confirmed, the board is full. The next person in line becomes Legend
-    at the same level, and the current Legend chooses to upgrade or decline.
+    When slot 10 is confirmed, the board is full and waits for the current Legend to
+    upgrade or decline. The successor is chosen only after that decision.
     """
     gift = db.get(Gift, gift_id)
     if not gift:
@@ -240,10 +258,8 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     gift.confirmed_at = datetime.now(timezone.utc)
 
     board_full = next_slot == REQUIRED_GIFTS_PER_BOARD
-    successor_board_id = None
     if board_full:
         board.status = "AWAITING_UPGRADE_CHOICE"
-        successor_board_id = _set_successor(db, board)
 
     _retry_stuck_successors(db)
 
@@ -252,7 +268,7 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
         "already_processed": False,
         "slot_number": next_slot,
         "board_full": board_full,
-        "successor_board_id": successor_board_id,
+        "successor_board_id": None,
     }
 
 
@@ -279,14 +295,18 @@ def resolve_legend_decision(
     if upgrade:
         legend.current_level = next_level
         upgraded = add_board(db, level=next_level, legend_id=legend.id)
+        # The original level is now free, so the next person in line takes it
+        successor_id = _set_successor(db, board)
         db.commit()
         return {
             "outcome": "UPGRADED",
             "new_level": next_level,
             "upgraded_board_id": upgraded.id,
+            "successor_board_id": successor_id,
         }
 
     # Declined upgrade -> Legend is removed from the platform
     legend.status = "REMOVED"
+    successor_id = _set_successor(db, board)
     db.commit()
-    return {"outcome": "REMOVED"}
+    return {"outcome": "REMOVED", "successor_board_id": successor_id}
