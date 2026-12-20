@@ -6,6 +6,9 @@ from app.models import Board, Gift, User
 
 ACTIVE_BOARD_STATUSES = ("OPEN", "AWAITING_UPGRADE_CHOICE")
 
+# Set to True only if the next Legend must have a confirmed deposit first.
+REQUIRE_PAID_FOR_NEXT_LEGEND = False
+
 
 def next_legend_number(db: Session) -> int:
     return (db.scalar(select(func.max(Board.legend_number))) or 0) + 1
@@ -73,7 +76,7 @@ def _children(db: Session, user_id: str, seen: set[str]) -> list[str]:
 
 
 def _invite_line(db: Session) -> list[str]:
-    """The order in which members become Legends, one at a time.
+    """The order in which members become Legends.
 
     The first Legend's direct invitees come first, in the order they joined, with no limit.
     After them, the invitees of each of those people follow, in the same order.
@@ -101,51 +104,70 @@ def _invite_line(db: Session) -> list[str]:
     return line
 
 
-def _next_in_line(db: Session) -> str | None:
-    """The next member in line who has paid and has not led a board yet."""
-    for uid in _invite_line(db):
-        user = db.get(User, uid)
-        if not user or user.status != "ACTIVE":
-            continue
-        if db.scalar(select(Board.id).where(Board.legend_id == uid).limit(1)):
-            continue  # already led a board
+def _eligible_next_legend(db: Session, uid: str) -> bool:
+    """Active, has not led a board yet, and (if required) has a confirmed deposit."""
+    user = db.get(User, uid)
+    if not user or user.status != "ACTIVE":
+        return False
+    if db.scalar(select(Board.id).where(Board.legend_id == uid).limit(1)):
+        return False  # already led a board
+    if REQUIRE_PAID_FOR_NEXT_LEGEND:
         paid = db.scalar(
             select(Gift.id).where(Gift.sender_id == uid, Gift.status == "CONFIRMED").limit(1)
         )
-        if paid:
+        if not paid:
+            return False
+    return True
+
+
+def _next_in_line(db: Session) -> str | None:
+    for uid in _invite_line(db):
+        if _eligible_next_legend(db, uid):
             return uid
     return None
 
 
-def _fill_free_levels(db: Session) -> None:
-    """For every level with no active board, start the next person in line at that level.
+def _start_next_legend(db: Session, level: int) -> Board | None:
+    """Start the next person in line at a level that has no active board.
 
-    Flushes first so status changes made earlier in this transaction are visible to the checks.
+    Only runs when a finished board at this level is still waiting for a successor,
+    so the new board is linked into the chain that deposits follow.
     """
+    if _level_has_active_board(db, level):
+        return None
+
+    orphan = db.scalar(
+        select(Board)
+        .where(
+            Board.level == level,
+            Board.status == "COMPLETED",
+            Board.successor_board_id.is_(None),
+        )
+        .order_by(Board.completed_at.asc(), Board.legend_number.asc())
+        .limit(1)
+    )
+    if not orphan:
+        return None
+
+    candidate = _next_in_line(db)
+    if not candidate:
+        return None
+
+    new_board = add_board(db, level=level, legend_id=candidate)
+    orphan.successor_board_id = new_board.id
+    return new_board
+
+
+def _fill_free_levels(db: Session) -> None:
     db.flush()
-
     for level in sorted(LEVELS):
-        if _level_has_active_board(db, level):
-            continue
+        _start_next_legend(db, level)
 
-        waiting = db.scalars(
-            select(Board)
-            .where(
-                Board.level == level,
-                Board.status == "COMPLETED",
-                Board.successor_board_id.is_(None),
-            )
-            .order_by(Board.completed_at.asc(), Board.legend_number.asc())
-        ).all()
-        if not waiting:
-            continue
 
-        candidate = _next_in_line(db)
-        if not candidate:
-            return  # nobody is ready in line yet; try again on the next event
-
-        new_board = add_board(db, level=level, legend_id=candidate)
-        waiting[0].successor_board_id = new_board.id
+def run_handover(db: Session) -> None:
+    """Start the next person in line at every level that is free and waiting for a successor."""
+    _fill_free_levels(db)
+    db.commit()
 
 
 def _current_open_board(db: Session, board: Board) -> Board | None:
@@ -169,10 +191,11 @@ def _current_open_board(db: Session, board: Board) -> Board | None:
 def resolve_funding_board(db: Session, inviter_id: str | None) -> Board | None:
     """Return the open board a person funds when invited by `inviter_id`.
 
-    The search walks up the invite chain to the nearest Legend. If that Legend's board is full
-    and awaiting a decision, or the Legend declined and was removed, the deposit follows the
-    board's successor once one has been chosen.
+    Any handover that is due is started first. The search then walks up the invite chain
+    to the nearest Legend and follows successors to the board taking deposits now.
     """
+    run_handover(db)
+
     seen: set[str] = set()
     current_id = inviter_id
     while current_id and current_id not in seen:
@@ -263,7 +286,6 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
         board.status = "AWAITING_UPGRADE_CHOICE"
 
     _fill_free_levels(db)
-
     db.commit()
     return {
         "already_processed": False,
@@ -301,7 +323,7 @@ def resolve_legend_decision(
     else:
         legend.status = "REMOVED"
 
-    # Flush the COMPLETED status before checking which levels are free
+    # The level this board was on is now free: hand it to the next person in line.
     db.flush()
     _fill_free_levels(db)
     db.commit()
@@ -315,31 +337,31 @@ def resolve_legend_decision(
 
 
 def explain_handover(db: Session) -> dict:
-    """Diagnostic: shows why a level is or isn't handing over to the next Legend."""
-    levels = {}
-    for level in sorted(LEVELS):
-        levels[level] = {
-            "active_boards": [
-                {"id": b.id, "status": b.status, "legend_id": b.legend_id}
-                for b in db.scalars(
-                    select(Board).where(
-                        Board.level == level, Board.status.in_(ACTIVE_BOARD_STATUSES)
-                    )
-                ).all()
-            ],
-            "completed_waiting_for_successor": [
-                b.id
-                for b in db.scalars(
-                    select(Board).where(
-                        Board.level == level,
-                        Board.status == "COMPLETED",
-                        Board.successor_board_id.is_(None),
-                    )
-                ).all()
-            ],
-        }
+    """Diagnostic: shows the current state of each level and the next person in line."""
     return {
-        "levels": levels,
+        "levels": {
+            level: {
+                "active_boards": [
+                    {"id": b.id, "status": b.status, "legend_id": b.legend_id}
+                    for b in db.scalars(
+                        select(Board).where(
+                            Board.level == level, Board.status.in_(ACTIVE_BOARD_STATUSES)
+                        )
+                    ).all()
+                ],
+                "completed_waiting_for_successor": [
+                    b.id
+                    for b in db.scalars(
+                        select(Board).where(
+                            Board.level == level,
+                            Board.status == "COMPLETED",
+                            Board.successor_board_id.is_(None),
+                        )
+                    ).all()
+                ],
+            }
+            for level in sorted(LEVELS)
+        },
         "invite_line": _invite_line(db),
         "next_in_line": _next_in_line(db),
     }
