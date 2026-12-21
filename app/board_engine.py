@@ -25,6 +25,11 @@ def add_board(db: Session, *, level: int, legend_id: str, status: str = "OPEN") 
     )
     db.add(board)
     db.flush()  # make the number and id visible to the rest of this transaction
+
+    # A Legend's level must never be lower than the board they lead
+    legend = db.get(User, legend_id)
+    if legend and (legend.current_level or 1) < level:
+        legend.current_level = level
     return board
 
 
@@ -317,7 +322,6 @@ def resolve_legend_decision(
 
     upgraded_id = None
     if upgrade:
-        legend.current_level = next_level
         upgraded = add_board(db, level=next_level, legend_id=legend.id)
         upgraded_id = upgraded.id
     else:
