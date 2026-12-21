@@ -136,7 +136,7 @@
   // Decision buttons only appear on the member's own board, once it is full.
   function decisionBlock(b) {
     if (b.status !== "AWAITING_UPGRADE_CHOICE") return "";
-    const next = LEVELS.find((l) => l.level === b.level + 1);
+    const next = LEVELS.find((l) => Number(l.level) === Number(b.level) + 1);
     return `
       <div class="alert alert-info">Your board is full. Choose what happens next.</div>
       <div class="actions">
@@ -181,10 +181,10 @@
     const container = document.getElementById("tabs");
     container.innerHTML = "";
     LEVELS.forEach((l) => {
-      const locked = l.level > top;
+      const locked = Number(l.level) > top;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `tab ${l.level === currentLevel ? "active" : ""} ${locked ? "locked" : ""}`;
+      btn.className = `tab ${Number(l.level) === currentLevel ? "active" : ""} ${locked ? "locked" : ""}`;
       btn.textContent = l.name;
       btn.dataset.level = String(l.level);
       btn.disabled = locked;
@@ -239,14 +239,20 @@
     }
   }
 
+  // After an upgrade, go to the new board so the page shows the upgraded level.
+  // After a decline the account is removed, so go back to the dashboard.
   async function decide(boardId, upgrade) {
     const question = upgrade
       ? "Upgrade your Legend level? Your next board opens at the higher deposit amount."
       : "Decline the upgrade? Your account will be removed from Gift of Legends.";
     if (!confirm(question)) return;
     try {
-      await GOL.api(`/boards/${boardId}/decision`, { method: "POST", body: { upgrade } });
-      location.reload();
+      const result = await GOL.api(`/boards/${boardId}/decision`, { method: "POST", body: { upgrade } });
+      if (result.upgraded_board_id) {
+        location.href = `/boards?board=${result.upgraded_board_id}`;
+      } else {
+        location.href = "/dashboard";
+      }
     } catch (error) {
       alert(error.message);
     }
@@ -261,11 +267,24 @@
       LEVELS = (await GOL.api("/levels")).levels;
       BOARDS = (await GOL.api("/boards/overview")).boards;
 
-      const boardId = params.get("board");
-      const board = boardId ? BOARDS.find((b) => b.id === boardId) : null;
-      if (board) {
-        currentLevel = Number(board.level);
-        boardFilter = board.id;
+      const requestedId = params.get("board");
+      const requested = requestedId ? BOARDS.find((b) => b.id === requestedId) : null;
+
+      if (requested && requested.status !== "COMPLETED") {
+        // A running board: show it at its own level
+        currentLevel = Number(requested.level);
+        boardFilter = requested.id;
+      } else if (requested && ME.my_board) {
+        // The board in the URL has finished (for example after an upgrade).
+        // Show the Legend's current board at its upgraded level.
+        currentLevel = Number(ME.my_board.level);
+        boardFilter = ME.my_board.id;
+        history.replaceState(null, "", `/boards?board=${ME.my_board.id}`);
+      } else if (requested) {
+        // The board finished and the Legend has no running board
+        currentLevel = Number(requested.level);
+        boardFilter = null;
+        history.replaceState(null, "", `/boards?level=${currentLevel}`);
       } else {
         currentLevel = Number(params.get("level")) || topUnlockedLevel();
       }
