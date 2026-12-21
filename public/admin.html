@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Admin · Gift of Legends</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f7f5; color: #1d2b24; }
+  header { background: #0b5e40; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 20px 0; }
+  nav button, .btn { padding: 8px 14px; border: 1px solid #cfd9d4; background: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  nav button.active { background: #0f7b4f; color: #fff; border-color: transparent; }
+  .btn-primary { background: #0f7b4f; color: #fff; border: 0; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  main { padding: 16px 20px 40px; overflow-x: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .stat { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .stat b { display: block; font-size: 1.5rem; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: .9rem; border-radius: 12px; overflow: hidden; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid #eef2ef; text-align: left; vertical-align: top; }
+  th { background: #eef5f1; }
+  tr.next td { background: #fff7e0; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eef2ef; font-size: .78rem; font-weight: 600; }
+  .pill.ok { background: #d9f2e6; } .pill.warn { background: #fff1c7; } .pill.bad { background: #fde0e0; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input, select { padding: 8px; border: 1px solid #cfd9d4; border-radius: 8px; }
+  .muted { color: #6b7a72; font-size: .9rem; }
+  .err { background: #fde0e0; padding: 12px; border-radius: 8px; }
+  h3 { margin: 18px 0 8px; }
+  #gate { padding: 40px 20px; max-width: 360px; }
+  #gate input { width: 100%; }
+</style>
+</head>
+<body>
+
+<header>
+  <strong>Gift of Legends · Admin</strong>
+  <button class="btn" id="lockBtn">Lock</button>
+</header>
+
+<div id="gate">
+  <h2>Admin key</h2>
+  <input id="keyInput" type="password" placeholder="Enter admin key" autocomplete="off">
+  <p><button class="btn btn-primary" id="unlockBtn">Unlock</button></p>
+  <p id="gateErr" class="err" hidden></p>
+</div>
+
+<div id="app" hidden>
+  <nav id="tabs"></nav>
+  <main id="view"><p class="muted">Loading…</p></main>
+</div>
+
+<script>
+const KEY = "gol_admin_key";
+const TABS = [
+  ["overview", "Overview"],
+  ["flow", "Flow"],
+  ["legends", "Legends"],
+  ["boards", "Boards"],
+  ["deposits", "Deposits"],
+  ["users", "Members"],
+];
+
+let current = "overview";
+let timer = null;
+let LEVELS = [];
+const filters = {
+  boards: { level: "", status: "" },
+  deposits: { status: "" },
+  users: { q: "" },
+};
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const kes = (n) => "KSh " + Number(n || 0).toLocaleString("en-KE");
+const when = (iso) => iso ? new Date(iso).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" }) : "—";
+const opt = (value, label, selected) =>
+  `<option value="${esc(value)}" ${String(selected) === String(value) ? "selected" : ""}>${esc(label)}</option>`;
+const stat = (label, value) => `<div class="stat"><span class="muted">${esc(label)}</span><b>${esc(value)}</b></div>`;
+
+function pill(status) {
+  const cls = {
+    ACTIVE: "ok", OPEN: "ok", CONFIRMED: "ok",
+    PENDING: "warn", AWAITING_UPGRADE_CHOICE: "warn",
+    REMOVED: "bad",
+  }[status] || "";
+  return `<span class="pill ${cls}">${esc(String(status || "").replaceAll("_", " ").toLowerCase())}</span>`;
+}
+
+async function api(path, method = "GET") {
+  const res = await fetch(`/api/admin${path}`, {
+    method,
+    headers: { "X-Admin-Key": sessionStorage.getItem(KEY) || "" },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(
+      res.status === 401 ? "Wrong admin key." :
+      res.status === 503 ? "Admin access is not configured on the server." :
+      data.detail || "Request failed"
+    );
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+async function loadLevels() {
+  if (!LEVELS.length) {
+    LEVELS = (await (await fetch("/api/levels")).json()).levels;
+  }
+  return LEVELS;
+}
+
+// ---------- Views ----------
+
+async function viewOverview(el) {
+  const d = await api("/overview");
+  const confirmed = d.deposits.CONFIRMED || { count: 0, kes: 0 };
+  const pending = d.deposits.PENDING || { count: 0, kes: 0 };
+  el.innerHTML = `
+    <div class="cards">
+      ${stat("Active members", d.users.ACTIVE || 0)}
+      ${stat("Removed", d.users.REMOVED || 0)}
+      ${stat("In invite line", d.line_length)}
+      ${stat("Confirmed deposits", confirmed.count)}
+      ${stat("Collected", kes(confirmed.kes))}
+      ${stat("Pending deposits", pending.count)}
+    </div>
+    <h3>Boards by level</h3>
+    <table>
+      <thead><tr><th>Level</th><th>Open</th><th>Awaiting decision</th><th>Completed</th></tr></thead>
+      <tbody>
+        ${d.levels.map((l) => `
+          <tr>
+            <td>${esc(l.name)}</td>
+            <td>${l.OPEN}</td>
+            <td>${l.AWAITING_UPGRADE_CHOICE}</td>
+            <td>${l.COMPLETED}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>
+    <p class="muted">Next in line: <strong>${esc(d.next_in_line_name || "nobody eligible yet")}</strong></p>`;
+}
+
+async function viewFlow(el) {
+  const d = await api("/flow");
+  el.innerHTML = `
+    <p class="muted">Root Legend: <strong>${esc(d.root.full_name || "—")}</strong>. Invitees are listed in the order they become Legends.</p>
+    <h3>Active boards</h3>
+    ${d.active_boards.length ? `
+      <table>
+        <thead><tr><th>Board</th><th>Level</th><th>Led by</th><th>Status</th><th>Progress</th></tr></thead>
+        <tbody>
+          ${d.active_boards.map((b) => `
+            <tr>
+              <td>Legend #${b.legend_number}</td>
+              <td>${esc(b.level_name)}</td>
+              <td>${esc(b.legend_name)}</td>
+              <td>${pill(b.status)}</td>
+              <td>${b.confirmed_count} of ${b.required}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="muted">No active boards.</p>`}
+    <h3>Invite line</h3>
+    ${d.line.length ? `
+      <table>
+        <thead><tr><th>#</th><th>Name</th><th>Status</th><th>Boards led</th><th>Paid deposits</th><th></th></tr></thead>
+        <tbody>
+          ${d.line.map((r) => `
+            <tr class="${r.is_next ? "next" : ""}">
+              <td>${r.position}</td>
+              <td>${esc(r.full_name)}</td>
+              <td>${pill(r.status)}</td>
+              <td>${r.boards_led}</td>
+              <td>${r.paid_deposits}</td>
+              <td>${r.is_next ? "<strong>Next</strong>" : ""}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="muted">The invite line is empty.</p>`}`;
+}
+
+async function viewLegends(el) {
+  const d = await api("/legends");
+  if (!d.legends.length) {
+    el.innerHTML = `<p class="muted">No one has led a board yet.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <table>
+      <thead><tr><th>Name</th><th>Phone</th><th>Invited by</th><th>Status</th><th>Level</th><th>Boards led</th></tr></thead>
+      <tbody>
+        ${d.legends.map((l) => `
+          <tr>
+            <td>${esc(l.full_name)}</td>
+            <td>${esc(l.phone)}</td>
+            <td>${esc(l.invited_by || "—")}</td>
+            <td>${pill(l.status)}</td>
+            <td>${esc(l.current_level)}</td>
+            <td>${l.boards.map((b) =>
+              `Legend #${b.legend_number} · ${esc(b.level_name)} · ${pill(b.status)} · ${b.confirmed_count}/${b.required}` +
+              (b.successor_legend_number ? ` → #${b.successor_legend_number}` : "")
+            ).join("<br>")}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+async function viewBoards(el) {
+  await loadLevels();
+  const f = filters.boards;
+  const qs = new URLSearchParams();
+  if (f.level) qs.set("level", f.level);
+  if (f.status) qs.set("status", f.status);
+  const d = await api(`/boards?${qs}`);
+
+  el.innerHTML = `
+    <div class="bar">
+      <select data-filter="boards.level">
+        ${opt("", "All levels", f.level)}
+        ${LEVELS.map((l) => opt(l.level, l.name, f.level)).join("")}
+      </select>
+      <select data-filter="boards.status">
+        ${opt("", "All statuses", f.status)}
+        ${opt("OPEN", "Open", f.status)}
+        ${opt("AWAITING_UPGRADE_CHOICE", "Awaiting decision", f.status)}
+        ${opt("COMPLETED", "Completed", f.status)}
+      </select>
+    </div>
+    ${d.boards.length ? `
+      <table>
+        <thead><tr><th>Board</th><th>Level</th><th>Led by</th><th>Phone</th><th>Status</th><th>Filled</th><th>Next</th><th>Depositors</th></tr></thead>
+        <tbody>
+          ${d.boards.map((b) => `
+            <tr>
+              <td>Legend #${b.legend_number}</td>
+              <td>${esc(b.level_name)}</td>
+              <td>${esc(b.legend_name)}</td>
+              <td>${esc(b.legend_phone || "—")}</td>
+              <td>${pill(b.status)}</td>
+              <td>${b.confirmed_count} of ${b.required}</td>
+              <td>${b.successor_legend_number ? `#${b.successor_legend_number}` : "—"}</td>
+              <td>${b.slots.length ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join("<br>") : "None yet"}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="muted">No boards match these filters.</p>`}`;
+}
+
+async function viewDeposits(el) {
+  const f = filters.deposits;
+  const qs = f.status ? `?status=${encodeURIComponent(f.status)}` : "";
+  const d = await api(`/deposits${qs}`);
+  el.innerHTML = `
+    <div class="bar">
+      <select data-filter="deposits.status">
+        ${opt("", "All statuses", f.status)}
+        ${opt("PENDING", "Pending", f.status)}
+        ${opt("CONFIRMED", "Confirmed", f.status)}
+      </select>
+    </div>
+    ${d.deposits.length ? `
+      <table>
+        <thead><tr><th>Sender</th><th>Phone</th><th>Invited by</th><th>Board</th><th>Amount</th><th>Status</th><th>Slot</th><th>Recorded</th><th>Confirmed</th><th></th></tr></thead>
+        <tbody>
+          ${d.deposits.map((g) => `
+            <tr>
+              <td>${esc(g.sender_name)}</td>
+              <td>${esc(g.sender_phone)}</td>
+              <td>${esc(g.invited_by || "—")}</td>
+              <td>${g.legend_number ? `Legend #${g.legend_number}` : "—"}</td>
+              <td>${kes(g.amount_kes)}</td>
+              <td>${pill(g.status)}</td>
+              <td>${g.slot_number ?? "—"}</td>
+              <td>${when(g.created_at)}</td>
+              <td>${when(g.confirmed_at)}</td>
+              <td>${g.status === "PENDING"
+                ? `<button class="btn btn-primary" data-confirm="${esc(g.id)}">Confirm</button>`
+                : ""}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="muted">No deposits match this filter.</p>`}`;
+}
+
+async function viewUsers(el) {
+  const f = filters.users;
+  const qs = f.q ? `?q=${encodeURIComponent(f.q)}` : "";
+  const d = await api(`/users${qs}`);
+  el.innerHTML = `
+    <div class="bar">
+      <input id="searchBox" placeholder="Search name or phone" value="${esc(f.q)}">
+      <button class="btn" data-search="1">Search</button>
+    </div>
+    ${d.users.length ? `
+      <table>
+        <thead><tr><th>Name</th><th>Phone</th><th>Invited by</th><th>Status</th><th>Level</th><th>Joined</th></tr></thead>
+        <tbody>
+          ${d.users.map((u) => `
+            <tr>
+              <td>${esc(u.full_name)}</td>
+              <td>${esc(u.phone)}</td>
+              <td>${esc(u.invited_by || "—")}</td>
+              <td>${pill(u.status)}</td>
+              <td>${esc(u.current_level)}</td>
+              <td>${when(u.joined_at)}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="muted">No members found.</p>`}`;
+}
+
+const VIEWS = {
+  overview: viewOverview,
+  flow: viewFlow,
+  legends: viewLegends,
+  boards: viewBoards,
+  deposits: viewDeposits,
+  users: viewUsers,
+};
+
+async function show(name) {
+  current = name;
+  document.querySelectorAll("#tabs button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.tab === name));
+  const el = document.getElementById("view");
+  try {
+    await VIEWS[name](el);
+  } catch (e) {
+    if (e.status === 401 || e.status === 503) return lock(e.message);
+    el.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  }
+}
+
+// ---------- Gate and navigation ----------
+
+function renderTabs() {
+  document.getElementById("tabs").innerHTML = TABS
+    .map(([key, label]) => `<button data-tab="${key}">${esc(label)}</button>`)
+    .join("");
+}
+
+function enter() {
+  document.getElementById("gate").hidden = true;
+  document.getElementById("app").hidden = false;
+  renderTabs();
+  show(current);
+  clearInterval(timer);
+  timer = setInterval(() => {
+    // Skip the members view so typing in the search box is not interrupted
+    if (!document.hidden && current !== "users") show(current);
+  }, 30000);
+}
+
+function lock(message) {
+  sessionStorage.removeItem(KEY);
+  clearInterval(timer);
+  document.getElementById("app").hidden = true;
+  document.getElementById("gate").hidden = false;
+  const err = document.getElementById("gateErr");
+  err.textContent = message || "";
+  err.hidden = !message;
+}
+
+async function unlock() {
+  const key = document.getElementById("keyInput").value.trim();
+  if (!key) return;
+  sessionStorage.setItem(KEY, key);
+  try {
+    await api("/overview");
+    enter();
+  } catch (e) {
+    lock(e.message);
+  }
+}
+
+document.getElementById("unlockBtn").onclick = unlock;
+document.getElementById("keyInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") unlock();
+});
+document.getElementById("lockBtn").onclick = () => lock();
+
+document.getElementById("tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-tab]");
+  if (btn) show(btn.dataset.tab);
+});
+
+document.getElementById("view").addEventListener("change", (e) => {
+  const key = e.target.dataset.filter;
+  if (!key) return;
+  const [group, field] = key.split(".");
+  filters[group][field] = e.target.value;
+  show(current);
+});
+
+document.getElementById("view").addEventListener("click", async (e) => {
+  if (e.target.closest("[data-search]")) {
+    filters.users.q = document.getElementById("searchBox").value.trim();
+    return show("users");
+  }
+  const confirmBtn = e.target.closest("[data-confirm]");
+  if (confirmBtn) {
+    if (!confirm("Confirm this deposit?")) return;
+    confirmBtn.disabled = true;
+    try {
+      await api(`/gifts/${confirmBtn.dataset.confirm}/confirm`, "POST");
+      show(current);
+    } catch (err) {
+      alert(err.message);
+      confirmBtn.disabled = false;
+    }
+  }
+});
+
+if (sessionStorage.getItem(KEY)) unlock();
+</script>
+</body>
+</html>
