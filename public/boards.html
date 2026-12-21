@@ -33,18 +33,19 @@
       padding: 14px 16px;
       color: #5a4300;
     }
-    .mine-tag {
+    .mine-tag, .funds-tag {
       display: inline-block;
       margin-left: 8px;
       padding: 2px 10px;
       border-radius: 999px;
-      background: var(--gold);
-      color: #2b1d00;
       font-size: 0.75rem;
       font-weight: 700;
       vertical-align: middle;
     }
+    .mine-tag { background: var(--gold); color: #2b1d00; }
+    .funds-tag { background: #e6f4ee; color: var(--green-dark); }
     .board-box.mine { border-color: var(--green); box-shadow: 0 0 0 2px rgba(15, 123, 79, 0.15); }
+    .board-box.funds { border-color: var(--green); }
   </style>
 </head>
 <body class="dash">
@@ -94,10 +95,24 @@
     return BOARDS.filter((b) => b.status !== "COMPLETED");
   }
 
-  // The highest level this member may view: their own level, or the level of the board they lead.
+  // The board this member funds (the Legend card on the dashboard), if any.
+  function fundingBoard() {
+    return ME.funding_board || null;
+  }
+
+  // The highest level this member may view: their own level, the level of the board
+  // they lead, or the level of the board they fund.
   function topUnlockedLevel() {
-    const fromBoard = ME.my_board ? Number(ME.my_board.level) : 0;
-    return Math.max(Number(ME.user.current_level) || 1, fromBoard);
+    const fromLed = ME.my_board ? Number(ME.my_board.level) : 0;
+    const fromFunds = fundingBoard() ? Number(fundingBoard().level) : 0;
+    return Math.max(Number(ME.user.current_level) || 1, fromLed, fromFunds);
+  }
+
+  // The level to open when the URL names no level: the board the member funds first.
+  function defaultLevel() {
+    if (fundingBoard()) return Number(fundingBoard().level);
+    if (ME.my_board) return Number(ME.my_board.level);
+    return Number(ME.user.current_level) || 1;
   }
 
   function initials(name) {
@@ -147,6 +162,7 @@
 
   function boardCard(b) {
     const mine = ME.my_board && ME.my_board.id === b.id;
+    const funds = fundingBoard() && fundingBoard().id === b.id;
     const names = b.slots.length
       ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
       : "No confirmed deposits yet.";
@@ -154,10 +170,11 @@
       ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
       : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
     return `
-      <div class="board-box ${mine ? "mine" : ""}" id="board-${esc(b.id)}">
+      <div class="board-box ${mine ? "mine" : ""} ${funds ? "funds" : ""}" id="board-${esc(b.id)}">
         <div class="board-head">
           <strong>Legend #${b.legend_number}</strong>
           ${mine ? `<span class="mine-tag">Your board</span>` : ""}
+          ${funds && !mine ? `<span class="funds-tag">Your Legend</span>` : ""}
           <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
         </div>
         ${boardRing(b)}
@@ -271,22 +288,20 @@
       const requested = requestedId ? BOARDS.find((b) => b.id === requestedId) : null;
 
       if (requested && requested.status !== "COMPLETED") {
-        // A running board: show it at its own level
         currentLevel = Number(requested.level);
         boardFilter = requested.id;
       } else if (requested && ME.my_board) {
         // The board in the URL has finished (for example after an upgrade).
-        // Show the Legend's current board at its upgraded level.
         currentLevel = Number(ME.my_board.level);
         boardFilter = ME.my_board.id;
         history.replaceState(null, "", `/boards?board=${ME.my_board.id}`);
       } else if (requested) {
-        // The board finished and the Legend has no running board
         currentLevel = Number(requested.level);
         boardFilter = null;
         history.replaceState(null, "", `/boards?level=${currentLevel}`);
       } else {
-        currentLevel = Number(params.get("level")) || topUnlockedLevel();
+        // No board named in the URL: open the level of the board this member funds.
+        currentLevel = Number(params.get("level")) || defaultLevel();
       }
 
       renderTabs();
