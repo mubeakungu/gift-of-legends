@@ -22,6 +22,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+from pathlib import Path
+from fastapi.responses import HTMLResponse
+from app.admin_routes import router as admin_router
+
+app.include_router(admin_router)
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page():
+    # Put admin.html in the same folder as boards.html (the one your grep found)
+    html_path = Path(__file__).parent / "templates" / "admin.html"  # adjust to your folder
+    return HTMLResponse(html_path.read_text(encoding="utf-8"))
 app.include_router(router)
 
 
