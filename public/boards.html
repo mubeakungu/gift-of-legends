@@ -17,7 +17,7 @@
       background: #fff;
       color: var(--green-dark);
       font-weight: 700;
-      text-decoration: none;
+      cursor: pointer;
       box-shadow: 0 4px 12px rgba(20, 40, 30, 0.05);
     }
     .tab.active {
@@ -25,7 +25,7 @@
       color: #fff;
       border-color: transparent;
     }
-    .tab.locked { opacity: 0.5; pointer-events: none; }
+    .tab.locked { opacity: 0.5; cursor: not-allowed; }
     .locked-box {
       background: #fff7e0;
       border-left: 4px solid var(--gold);
@@ -94,6 +94,12 @@
     return BOARDS.filter((b) => b.status !== "COMPLETED");
   }
 
+  // The highest level this member may view: their own level, or the level of the board they lead.
+  function topUnlockedLevel() {
+    const fromBoard = ME.my_board ? Number(ME.my_board.level) : 0;
+    return Math.max(Number(ME.user.current_level) || 1, fromBoard);
+  }
+
   function initials(name) {
     return String(name || "")
       .trim()
@@ -160,22 +166,41 @@
       </div>`;
   }
 
+  // Tabs switch in place. The URL is updated so a refresh keeps the same level.
+  function selectLevel(level) {
+    if (level > topUnlockedLevel()) return;
+    currentLevel = level;
+    boardFilter = null;
+    history.replaceState(null, "", `/boards?level=${level}`);
+    renderTabs();
+    renderContent();
+  }
+
   function renderTabs() {
-    document.getElementById("tabs").innerHTML = LEVELS.map((l) => {
-      const locked = l.level > ME.user.current_level;
-      const active = l.level === currentLevel ? "active" : "";
-      return `<a class="tab ${active} ${locked ? "locked" : ""}" href="/boards?level=${l.level}">${esc(l.name)}</a>`;
-    }).join("");
+    const top = topUnlockedLevel();
+    const container = document.getElementById("tabs");
+    container.innerHTML = "";
+    LEVELS.forEach((l) => {
+      const locked = l.level > top;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `tab ${l.level === currentLevel ? "active" : ""} ${locked ? "locked" : ""}`;
+      btn.textContent = l.name;
+      btn.dataset.level = String(l.level);
+      btn.disabled = locked;
+      btn.addEventListener("click", () => selectLevel(Number(l.level)));
+      container.appendChild(btn);
+    });
   }
 
   function renderContent() {
     const el = document.getElementById("content");
-    const level = LEVELS.find((l) => l.level === currentLevel);
+    const level = LEVELS.find((l) => Number(l.level) === Number(currentLevel));
     if (!level) {
       el.innerHTML = `<p class="muted">Choose a level above to see its boards.</p>`;
       return;
     }
-    if (currentLevel > ME.user.current_level) {
+    if (Number(currentLevel) > topUnlockedLevel()) {
       el.innerHTML = `
         <div class="locked-box">
           <strong>${esc(level.name)} is locked.</strong>
@@ -184,7 +209,7 @@
       return;
     }
 
-    let boards = activeBoards().filter((b) => b.level === currentLevel);
+    let boards = activeBoards().filter((b) => Number(b.level) === Number(currentLevel));
     if (boardFilter) boards = boards.filter((b) => b.id === boardFilter);
 
     if (!boards.length) {
@@ -196,12 +221,22 @@
 
     el.innerHTML = `
       <h2 style="margin-top:0">${esc(level.name)} · ${money(level.gift_amount_kes)} per deposit</h2>
-      ${boardFilter ? `<p class="muted"><a href="/boards?level=${currentLevel}">Show all boards at this level</a></p>` : ""}
+      ${boardFilter ? `<p class="muted"><a href="#" data-show-all="true">Show all boards at this level</a></p>` : ""}
       ${boards.map(boardCard).join("")}`;
 
     el.querySelectorAll("[data-decide]").forEach((button) => {
       button.onclick = () => decide(button.dataset.board, button.dataset.decide === "true");
     });
+
+    const showAll = el.querySelector("[data-show-all]");
+    if (showAll) {
+      showAll.onclick = (e) => {
+        e.preventDefault();
+        boardFilter = null;
+        history.replaceState(null, "", `/boards?level=${currentLevel}`);
+        renderContent();
+      };
+    }
   }
 
   async function decide(boardId, upgrade) {
@@ -229,10 +264,10 @@
       const boardId = params.get("board");
       const board = boardId ? BOARDS.find((b) => b.id === boardId) : null;
       if (board) {
-        currentLevel = board.level;
+        currentLevel = Number(board.level);
         boardFilter = board.id;
       } else {
-        currentLevel = Number(params.get("level")) || ME.user.current_level;
+        currentLevel = Number(params.get("level")) || topUnlockedLevel();
       }
 
       renderTabs();
