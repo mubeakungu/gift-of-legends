@@ -35,6 +35,23 @@
   const root = document.getElementById("root");
   const { esc, money } = GOL;
 
+  // Levels come from config.py through /api/levels, so prices always match the config.
+  let LEVELS = [];
+
+  function levelInfo(level) {
+    return LEVELS.find((l) => Number(l.level) === Number(level)) || null;
+  }
+
+  function levelPrice(board) {
+    const info = levelInfo(board.level);
+    return info ? info.gift_amount_kes : board.gift_amount_kes;
+  }
+
+  function levelName(board) {
+    const info = levelInfo(board.level);
+    return info ? info.name : board.level_name;
+  }
+
   function expiryTime(iso) {
     return new Date(iso).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" });
   }
@@ -111,8 +128,8 @@
       <section class="card">
         <h2>Your Legend</h2>
         <p class="legend-number">Legend #${b.legend_number}</p>
-        <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
-        <p class="amount">${money(b.gift_amount_kes)}</p>
+        <p class="muted">${esc(levelName(b))} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+        <p class="amount">${money(levelPrice(b))}</p>
         <div class="progress"><div style="width:${pct}%"></div></div>
         <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
         ${status}
@@ -133,7 +150,7 @@
         <section class="card">
           <h2>Your board is full</h2>
           <p class="legend-number">Legend #${b.legend_number}</p>
-          <p class="muted">${esc(b.level_name)} · ${b.confirmed_count} of ${b.required} deposits confirmed</p>
+          <p class="muted">${esc(levelName(b))} · ${b.confirmed_count} of ${b.required} deposits confirmed</p>
           <div class="alert alert-info">Choose whether to upgrade or decline. The next person in line takes over after your decision.</div>
           <div class="actions"><a class="btn btn-primary" href="${link}">Make your decision</a></div>
         </section>`;
@@ -143,7 +160,7 @@
       <section class="card">
         <h2>You lead a board</h2>
         <p class="legend-number">Legend #${b.legend_number}</p>
-        <p class="muted">${esc(b.level_name)} · ${money(b.gift_amount_kes)} per deposit · ${b.status === "OPEN" ? "Open" : esc(b.status)}</p>
+        <p class="muted">${esc(levelName(b))} · ${money(levelPrice(b))} per deposit · ${b.status === "OPEN" ? "Open" : esc(b.status)}</p>
         <div class="progress"><div style="width:${pct}%"></div></div>
         <p class="muted">${b.confirmed_count} of ${b.required} deposits confirmed</p>
         <div class="actions"><a class="btn btn-ghost" href="${link}">View your board</a></div>
@@ -213,6 +230,7 @@
     try {
       const d = await GOL.loadSession();
       if (!d) return;
+      LEVELS = (await GOL.api("/levels")).levels;
       render(d);
       setInterval(refreshCards, 30000);
     } catch (error) {
