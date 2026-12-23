@@ -35,9 +35,27 @@
   const root = document.getElementById("root");
   const { esc, money } = GOL;
 
+  // Levels come from config.py through /api/levels, so the price always matches the config.
+  let LEVELS = [];
+
+  function levelInfo(level) {
+    return LEVELS.find((l) => Number(l.level) === Number(level)) || null;
+  }
+
+  function levelPrice(board) {
+    const info = levelInfo(board.level);
+    return info ? info.gift_amount_kes : board.gift_amount_kes;
+  }
+
+  function levelName(board) {
+    const info = levelInfo(board.level);
+    return info ? info.name : board.level_name;
+  }
+
   function renderDeposit(d) {
     const b = d.funding_board;
     const phone = d.funding_legend_phone;
+    const price = levelPrice(b);
     const pct = Math.min(100, Math.round((b.confirmed_count / b.required) * 100));
     const open = b.status === "OPEN";
     const alreadyPaid = d.deposit?.status === "CONFIRMED";
@@ -57,8 +75,8 @@
       <section class="card center">
         <p class="muted" style="margin:0">You are depositing to</p>
         <p class="legend-number">Legend #${b.legend_number}</p>
-        <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
-        <p class="amount">${money(b.gift_amount_kes)}</p>
+        <p class="muted">${esc(levelName(b))} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+        <p class="amount">${money(price)}</p>
         <div class="progress"><div style="width:${pct}%"></div></div>
         <p class="muted">${b.confirmed_count} of ${b.required} deposits received</p>
       </section>
@@ -69,7 +87,7 @@
         <div id="msg" class="alert" hidden></div>
         ${!open ? `<p class="alert alert-info">This board is not accepting deposits right now.</p>` : ""}
         ${alreadyPaid ? `<p class="alert alert-ok">Your deposit to this board is confirmed (slot ${d.deposit.slot_number}).</p>` : ""}
-        <p class="muted">Tap below to record your deposit of <strong>${money(b.gift_amount_kes)}</strong>. Your Legend will confirm it once the payment is received, and your slot will update on the dashboard.</p>
+        <p class="muted">Tap below to record your deposit of <strong>${money(price)}</strong>. Your Legend will confirm it once the payment is received, and your slot will update on the dashboard.</p>
         <button class="btn btn-primary btn-block" id="pay" ${!open || alreadyPaid || pending ? "disabled" : ""}>
           Record my deposit
         </button>
@@ -110,6 +128,8 @@
     try {
       const data = await GOL.loadSession();
       if (!data) return;
+      LEVELS = (await GOL.api("/levels")).levels;
+
       if (!data.invited_by) {
         root.innerHTML = `<section class="card"><h2>No inviter yet</h2><p class="muted">Deposits go to the board of the person who invited you. Open their invite link to join.</p></section>`;
         return;
