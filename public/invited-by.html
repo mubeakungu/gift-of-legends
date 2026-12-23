@@ -35,6 +35,23 @@
   const root = document.getElementById("root");
   const { esc, money } = GOL;
 
+  // Levels come from config.py through /api/levels, so prices always match the config.
+  let LEVELS = [];
+
+  function levelInfo(level) {
+    return LEVELS.find((l) => Number(l.level) === Number(level)) || null;
+  }
+
+  function levelPrice(board) {
+    const info = levelInfo(board.level);
+    return info ? info.gift_amount_kes : board.gift_amount_kes;
+  }
+
+  function levelName(board) {
+    const info = levelInfo(board.level);
+    return info ? info.name : board.level_name;
+  }
+
   function render(d) {
     const b = d.funding_board;
 
@@ -47,8 +64,8 @@
       ? `<section class="card">
            <h2>Where your deposit goes</h2>
            <p class="legend-number">Legend #${b.legend_number}</p>
-           <p class="muted">${esc(b.level_name)} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
-           <p class="amount">${money(b.gift_amount_kes)}</p>
+           <p class="muted">${esc(levelName(b))} · Level ${b.level} · led by ${esc(b.legend_name)}</p>
+           <p class="amount">${money(levelPrice(b))}</p>
            <div class="actions"><a class="btn btn-primary" href="/deposit">Go to deposit</a></div>
          </section>`
       : "";
@@ -64,7 +81,9 @@
   (async () => {
     try {
       const d = await GOL.loadSession();
-      if (d) render(d);
+      if (!d) return;
+      LEVELS = (await GOL.api("/levels")).levels;
+      render(d);
     } catch (error) {
       root.innerHTML = `<section class="card alert alert-error">${esc(error.message)}</section>`;
     }
