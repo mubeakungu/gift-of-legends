@@ -233,15 +233,18 @@ def serialize_board(db: Session, board: Board) -> dict:
         "legend_number": board.legend_number,
         "level": board.level,
         "level_name": LEVELS[board.level]["name"],
-        "gift_amount_kes": board.gift_amount_kes,
+        # Always the config price, not the amount stored when the board was created
+        "gift_amount_kes": int(LEVELS[board.level]["gift_amount_kes"]),
         "status": board.status,
         "legend_name": legend.full_name if legend else "",
+        "legend_phone": legend.phone if legend else "",
         "confirmed_count": len(confirmed),
         "required": REQUIRED_GIFTS_PER_BOARD,
         "slots": [
             {
                 "slot_number": g.slot_number,
                 "sender_name": g.sender.full_name,
+                "sender_phone": g.sender.phone,
                 "confirmed_at": g.confirmed_at,
             }
             for g in confirmed
@@ -252,8 +255,8 @@ def serialize_board(db: Session, board: Board) -> dict:
 def confirm_gift(db: Session, *, gift_id: str) -> dict:
     """Confirm a pending deposit and assign the next free slot.
 
-    When slot 10 is confirmed, the board is full and waits for the current Legend to
-    upgrade or decline. The successor is chosen only after that decision.
+    When the last invitee slot is confirmed, the board is full and waits for the
+    current Legend to upgrade or decline. The successor is chosen only after that decision.
     """
     gift = db.get(Gift, gift_id)
     if not gift:
@@ -280,7 +283,7 @@ def confirm_gift(db: Session, *, gift_id: str) -> dict:
     ) or 0
     next_slot = confirmed_count + 1
     if next_slot > REQUIRED_GIFTS_PER_BOARD:
-        raise ValueError("Board already has 10 confirmed gifts")
+        raise ValueError(f"Board already has {REQUIRED_GIFTS_PER_BOARD} confirmed deposits")
 
     gift.status = "CONFIRMED"
     gift.slot_number = next_slot
@@ -307,7 +310,7 @@ def resolve_legend_decision(
     if not board or board.legend_id != legend_id:
         raise PermissionError("Board not found or not owned by this Legend")
     if board.status != "AWAITING_UPGRADE_CHOICE":
-        raise ValueError("Board has not reached 10 confirmed gifts yet")
+        raise ValueError(f"Board has not reached {REQUIRED_GIFTS_PER_BOARD} confirmed deposits yet")
 
     legend = db.scalar(select(User).where(User.id == legend_id))
     if not legend:
