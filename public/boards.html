@@ -46,6 +46,12 @@
     .funds-tag { background: #e6f4ee; color: var(--green-dark); }
     .board-box.mine { border-color: var(--green); box-shadow: 0 0 0 2px rgba(15, 123, 79, 0.15); }
     .board-box.funds { border-color: var(--green); }
+    .legend-contact {
+      margin: 8px 0 4px;
+      font-weight: 600;
+      color: var(--green-dark);
+    }
+    .legend-contact a { color: var(--green-dark); font-weight: 700; }
 
     /* Ring: every circle is placed by its centre point */
     .ring { position: relative; width: 100%; max-width: 380px; aspect-ratio: 1; margin: 16px auto; }
@@ -189,6 +195,13 @@
     return phone ? `<a href="tel:${esc(phone)}">${esc(phone)}</a>` : "No phone on file";
   }
 
+  // Shown in the board header so the Legend's number is visible without expanding anything.
+  function legendContact(b) {
+    return b.legend_phone
+      ? `<a href="tel:${esc(b.legend_phone)}">${esc(b.legend_phone)}</a>`
+      : `<span class="muted">No phone on file</span>`;
+  }
+
   // Each circle holds its initials and a hidden detail block.
   // Clicking a circle expands it to show the details, including the phone number.
   function boardRing(b) {
@@ -278,6 +291,7 @@
           ${funds && !mine ? `<span class="funds-tag">Your Legend</span>` : ""}
           <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
         </div>
+        <div class="legend-contact">Legend phone: ${legendContact(b)}</div>
         ${boardRing(b)}
         ${mine ? `<table><thead><tr><th>Slot</th><th>Depositor</th><th>Phone</th><th>Confirmed</th></tr></thead><tbody>${slotRows}</tbody></table>` : `<div class="board-summary muted">${names}</div>`}
         ${mine ? decisionBlock(b) : ""}
