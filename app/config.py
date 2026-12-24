@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-REQUIRED_GIFTS_PER_BOARD = 10
+REQUIRED_GIFTS_PER_BOARD = 8
 
 LEVELS: dict[int, dict[str, int | str]] = {
     1: {"level": 1, "name": "Bronze Legend", "gift_amount_kes": 1250},
