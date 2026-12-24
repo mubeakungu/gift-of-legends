@@ -46,14 +46,58 @@
     .funds-tag { background: #e6f4ee; color: var(--green-dark); }
     .board-box.mine { border-color: var(--green); box-shadow: 0 0 0 2px rgba(15, 123, 79, 0.15); }
     .board-box.funds { border-color: var(--green); }
-    .ring-slot, .ring-center { cursor: pointer; }
-    .ring-slot:focus-visible, .ring-center:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-    .ring-info {
-      margin-top: 8px;
-      text-align: center;
+
+    /* Ring: every circle is placed by its centre point */
+    .ring { position: relative; width: 100%; max-width: 380px; aspect-ratio: 1; margin: 16px auto; }
+    .ring-item {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid #cfd9d4;
+      background: #fff;
       color: var(--green-dark);
-      font-weight: 600;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: width 0.2s ease, height 0.2s ease, border-radius 0.2s ease;
+      z-index: 1;
     }
+    .ring-item.filled { background: linear-gradient(135deg, var(--green), #13996a); color: #fff; border-color: transparent; }
+    .ring-item:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .ring-item.legend {
+      width: 76px;
+      height: 76px;
+      background: var(--green-dark, #0b5e40);
+      color: #fff;
+      border: 3px solid var(--gold);
+      z-index: 2;
+    }
+    .ring-item .detail { display: none; }
+
+    /* Expanded state: the circle grows into a card with the details */
+    .ring-item.expanded {
+      width: 210px;
+      height: auto;
+      min-height: 110px;
+      border-radius: 16px;
+      padding: 12px 14px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      font-weight: 500;
+      z-index: 10;
+      box-shadow: 0 10px 28px rgba(20, 40, 30, 0.25);
+    }
+    .ring-item.expanded .initials { display: none; }
+    .ring-item.expanded .detail { display: block; font-size: 0.85rem; line-height: 1.45; }
+    .ring-item.expanded .detail strong { display: block; margin-bottom: 4px; font-size: 0.95rem; }
+    .ring-item.expanded .detail a { color: var(--green-dark); font-weight: 700; }
   </style>
 </head>
 <body class="dash">
@@ -98,11 +142,12 @@
   let currentLevel = null;
   let boardFilter = null;
 
-  document.getElementById("content").addEventListener("click", showRingInfo);
-  document.getElementById("content").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
+  const content = document.getElementById("content");
+  content.addEventListener("click", toggleRingItem);
+  content.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".ring-item")) {
       e.preventDefault();
-      showRingInfo(e);
+      e.target.closest(".ring-item").click();
     }
   });
 
@@ -116,8 +161,7 @@
     return ME.funding_board || null;
   }
 
-  // The highest level this member may view: their own level, the level of the board
-  // they lead, or the level of the board they fund.
+  // The highest level this member may view.
   function topUnlockedLevel() {
     const fromLed = ME.my_board ? Number(ME.my_board.level) : 0;
     const fromFunds = fundingBoard() ? Number(fundingBoard().level) : 0;
@@ -141,52 +185,68 @@
       .toUpperCase();
   }
 
-  // The ring: the Legend in the centre, then one slot per invitee (b.required).
-  // Every part is clickable and shows its details in the info line below the ring.
+  function phoneLine(phone) {
+    return phone ? `<a href="tel:${esc(phone)}">${esc(phone)}</a>` : "No phone on file";
+  }
+
+  // Each circle holds its initials and a hidden detail block.
+  // Clicking a circle expands it to show the details, including the phone number.
   function boardRing(b) {
     const bySlot = {};
     b.slots.forEach((s) => (bySlot[s.slot_number] = s));
+
+    const legendItem = `
+      <div class="ring-item legend" role="button" tabindex="0" data-item="legend" style="left:50%;top:50%">
+        <span class="initials">${esc(initials(b.legend_name))}</span>
+        <div class="detail">
+          <strong>Legend #${b.legend_number}</strong>
+          Led by ${esc(b.legend_name)}<br>
+          ${phoneLine(b.legend_phone)}
+        </div>
+      </div>`;
+
     let items = "";
     for (let i = 0; i < b.required; i++) {
       const angle = ((-90 + i * (360 / b.required)) * Math.PI) / 180;
       const x = 50 + 40 * Math.cos(angle);
       const y = 50 + 40 * Math.sin(angle);
       const s = bySlot[i + 1];
-      const cls = s ? "ring-slot filled" : "ring-slot";
-      const label = s ? esc(initials(s.sender_name)) : `${i + 1}`;
-      items += `<div class="${cls}" role="button" tabindex="0" data-ring="${esc(b.id)}" data-slot="${i + 1}" style="left:${x}%;top:${y}%">${label}</div>`;
+      const pos = `left:${x}%;top:${y}%`;
+
+      if (s) {
+        items += `
+          <div class="ring-item filled" role="button" tabindex="0" data-item="slot" style="${pos}">
+            <span class="initials">${esc(initials(s.sender_name))}</span>
+            <div class="detail">
+              <strong>Slot ${i + 1} · Legend #${b.legend_number}</strong>
+              ${esc(s.sender_name)}<br>
+              ${phoneLine(s.sender_phone)}<br>
+              <span style="opacity:.8">Confirmed ${fmtDate(s.confirmed_at)}</span>
+            </div>
+          </div>`;
+      } else {
+        items += `
+          <div class="ring-item" role="button" tabindex="0" data-item="slot" style="${pos}">
+            <span class="initials">${i + 1}</span>
+            <div class="detail">
+              <strong>Slot ${i + 1} · Legend #${b.legend_number}</strong>
+              Open, no deposit yet
+            </div>
+          </div>`;
+      }
     }
-    return `
-      <div class="ring">
-        <div class="ring-center" role="button" tabindex="0" data-ring="${esc(b.id)}" data-slot="legend">
-          <span>Legend #${b.legend_number}</span>
-          <span class="legend-initials">${esc(initials(b.legend_name))}</span>
-        </div>
-        ${items}
-      </div>
-      <div class="ring-info" hidden></div>`;
+
+    return `<div class="ring">${legendItem}${items}</div>`;
   }
 
-  // Shows the Legend number and, for an invitee slot, the slot number and name.
-  function showRingInfo(e) {
-    const el = e.target.closest ? e.target.closest("[data-ring]") : null;
-    if (!el) return;
-    const board = BOARDS.find((b) => b.id === el.dataset.ring);
-    if (!board) return;
-
-    const info = el.closest(".board-box").querySelector(".ring-info");
-    const slot = el.dataset.slot;
-    let text;
-    if (slot === "legend") {
-      text = `Legend #${board.legend_number} · led by ${board.legend_name}`;
-    } else {
-      const s = board.slots.find((x) => String(x.slot_number) === slot);
-      text = s
-        ? `Legend #${board.legend_number} · Slot ${slot} · ${s.sender_name}`
-        : `Legend #${board.legend_number} · Slot ${slot} · open`;
-    }
-    info.textContent = text;
-    info.hidden = false;
+  // Expands the clicked circle and collapses any other expanded circle in the same ring.
+  function toggleRingItem(e) {
+    const item = e.target.closest ? e.target.closest(".ring-item") : null;
+    if (!item) return;
+    const ring = item.closest(".ring");
+    const wasOpen = item.classList.contains("expanded");
+    ring.querySelectorAll(".ring-item.expanded").forEach((el) => el.classList.remove("expanded"));
+    if (!wasOpen) item.classList.add("expanded");
   }
 
   // Decision buttons only appear on the member's own board, once it is full.
@@ -208,8 +268,8 @@
       ? b.slots.map((s) => `#${s.slot_number} ${esc(s.sender_name)}`).join(" · ")
       : "No confirmed deposits yet.";
     const slotRows = b.slots.length
-      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
-      : `<tr><td colspan="3" class="muted">No deposits yet.</td></tr>`;
+      ? b.slots.map((s) => `<tr><td>#${s.slot_number}</td><td>${esc(s.sender_name)}</td><td>${esc(s.sender_phone || "")}</td><td>${fmtDate(s.confirmed_at)}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="muted">No deposits yet.</td></tr>`;
     return `
       <div class="board-box ${mine ? "mine" : ""} ${funds ? "funds" : ""}" id="board-${esc(b.id)}">
         <div class="board-head">
@@ -219,7 +279,7 @@
           <span class="muted"> · led by ${esc(b.legend_name)} · ${BOARD_STATUS[b.status] || esc(b.status)} · ${b.confirmed_count} of ${b.required}</span>
         </div>
         ${boardRing(b)}
-        ${mine ? `<table><thead><tr><th>Slot</th><th>Depositor</th><th>Confirmed</th></tr></thead><tbody>${slotRows}</tbody></table>` : `<div class="board-summary muted">${names}</div>`}
+        ${mine ? `<table><thead><tr><th>Slot</th><th>Depositor</th><th>Phone</th><th>Confirmed</th></tr></thead><tbody>${slotRows}</tbody></table>` : `<div class="board-summary muted">${names}</div>`}
         ${mine ? decisionBlock(b) : ""}
       </div>`;
   }
@@ -252,7 +312,7 @@
   }
 
   function renderContent() {
-    const el = document.getElementById("content");
+    const el = content;
     const level = LEVELS.find((l) => Number(l.level) === Number(currentLevel));
     if (!level) {
       el.innerHTML = `<p class="muted">Choose a level above to see its boards.</p>`;
@@ -297,8 +357,7 @@
     }
   }
 
-  // After an upgrade, go to the new board so the page shows the upgraded level.
-  // After a decline the account is removed, so go back to the dashboard.
+  // After an upgrade, go to the new board. After a decline the account is removed.
   async function decide(boardId, upgrade) {
     const question = upgrade
       ? "Upgrade your Legend level? Your next board opens at the higher deposit amount."
@@ -332,7 +391,6 @@
         currentLevel = Number(requested.level);
         boardFilter = requested.id;
       } else if (requested && ME.my_board) {
-        // The board in the URL has finished (for example after an upgrade).
         currentLevel = Number(ME.my_board.level);
         boardFilter = ME.my_board.id;
         history.replaceState(null, "", `/boards?board=${ME.my_board.id}`);
@@ -341,15 +399,13 @@
         boardFilter = null;
         history.replaceState(null, "", `/boards?level=${currentLevel}`);
       } else {
-        // No board named in the URL: open the level of the board this member funds.
         currentLevel = Number(params.get("level")) || defaultLevel();
       }
 
       renderTabs();
       renderContent();
     } catch (error) {
-      document.getElementById("content").innerHTML =
-        `<p class="alert alert-error">${esc(error.message)}</p>`;
+      content.innerHTML = `<p class="alert alert-error">${esc(error.message)}</p>`;
     }
   }
 
