@@ -46,6 +46,14 @@
     .funds-tag { background: #e6f4ee; color: var(--green-dark); }
     .board-box.mine { border-color: var(--green); box-shadow: 0 0 0 2px rgba(15, 123, 79, 0.15); }
     .board-box.funds { border-color: var(--green); }
+    .ring-slot, .ring-center { cursor: pointer; }
+    .ring-slot:focus-visible, .ring-center:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .ring-info {
+      margin-top: 8px;
+      text-align: center;
+      color: var(--green-dark);
+      font-weight: 600;
+    }
   </style>
 </head>
 <body class="dash">
@@ -90,6 +98,14 @@
   let currentLevel = null;
   let boardFilter = null;
 
+  document.getElementById("content").addEventListener("click", showRingInfo);
+  document.getElementById("content").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      showRingInfo(e);
+    }
+  });
+
   // Completed boards are history, so only boards still running are shown.
   function activeBoards() {
     return BOARDS.filter((b) => b.status !== "COMPLETED");
@@ -125,6 +141,8 @@
       .toUpperCase();
   }
 
+  // The ring: the Legend in the centre, then one slot per invitee (b.required).
+  // Every part is clickable and shows its details in the info line below the ring.
   function boardRing(b) {
     const bySlot = {};
     b.slots.forEach((s) => (bySlot[s.slot_number] = s));
@@ -134,18 +152,41 @@
       const x = 50 + 40 * Math.cos(angle);
       const y = 50 + 40 * Math.sin(angle);
       const s = bySlot[i + 1];
-      items += s
-        ? `<div class="ring-slot filled" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: ${esc(s.sender_name)}">${esc(initials(s.sender_name))}</div>`
-        : `<div class="ring-slot" style="left:${x}%;top:${y}%" title="Slot ${i + 1}: open">${i + 1}</div>`;
+      const cls = s ? "ring-slot filled" : "ring-slot";
+      const label = s ? esc(initials(s.sender_name)) : `${i + 1}`;
+      items += `<div class="${cls}" role="button" tabindex="0" data-ring="${esc(b.id)}" data-slot="${i + 1}" style="left:${x}%;top:${y}%">${label}</div>`;
     }
     return `
       <div class="ring">
-        <div class="ring-center">
+        <div class="ring-center" role="button" tabindex="0" data-ring="${esc(b.id)}" data-slot="legend">
           <span>Legend #${b.legend_number}</span>
           <span class="legend-initials">${esc(initials(b.legend_name))}</span>
         </div>
         ${items}
-      </div>`;
+      </div>
+      <div class="ring-info" hidden></div>`;
+  }
+
+  // Shows the Legend number and, for an invitee slot, the slot number and name.
+  function showRingInfo(e) {
+    const el = e.target.closest ? e.target.closest("[data-ring]") : null;
+    if (!el) return;
+    const board = BOARDS.find((b) => b.id === el.dataset.ring);
+    if (!board) return;
+
+    const info = el.closest(".board-box").querySelector(".ring-info");
+    const slot = el.dataset.slot;
+    let text;
+    if (slot === "legend") {
+      text = `Legend #${board.legend_number} · led by ${board.legend_name}`;
+    } else {
+      const s = board.slots.find((x) => String(x.slot_number) === slot);
+      text = s
+        ? `Legend #${board.legend_number} · Slot ${slot} · ${s.sender_name}`
+        : `Legend #${board.legend_number} · Slot ${slot} · open`;
+    }
+    info.textContent = text;
+    info.hidden = false;
   }
 
   // Decision buttons only appear on the member's own board, once it is full.
